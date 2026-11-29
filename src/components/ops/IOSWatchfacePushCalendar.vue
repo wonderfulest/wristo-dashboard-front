@@ -6,30 +6,32 @@
     <div class="calendar-layout">
       <el-calendar v-model="selected" v-loading="loading">
         <template #date-cell="{ data }"><div class="day-cell"><strong>{{ Number(data.day.slice(-2)) }}</strong>
-          <div v-if="byDay[data.day]" class="day-task" :class="{ planned: byDay[data.day].status === 'PLANNED' }"><span>{{ byDay[data.day].productName || '无可推送作品' }}</span><small>{{ statusLabel(byDay[data.day]) }}</small><small>{{ byDay[data.day].config.sendTime }} 当地时间</small></div>
+          <div v-if="byDay[data.day]" class="day-task" :class="{ planned: byDay[data.day].status === 'PLANNED' }"><el-image class="day-app-image" :src="appImage(byDay[data.day].appId)" fit="contain"><template #error><span class="image-placeholder">暂无图片</span></template></el-image><span>{{ byDay[data.day].productName || '无可推送作品' }}</span><small>{{ statusLabel(byDay[data.day]) }}</small><small>{{ byDay[data.day].config.sendTime }} 当地时间</small><el-button v-if="editable(byDay[data.day])" link type="primary" :disabled="loading || busy || !settings" @click.stop="edit(byDay[data.day])">修改排期</el-button></div>
           <small v-else-if="!loading && !error && data.type === 'current-month'" class="automatic">默认自动选择</small>
         </div></template>
       </el-calendar>
       <aside class="day-detail">
         <h3>{{ day }}</h3>
         <template v-if="current">
+          <el-image class="detail-app-image" :src="appImage(current.appId)" fit="contain" :preview-src-list="appImage(current.appId) ? [appImage(current.appId)] : []" preview-teleported><template #error><span class="image-placeholder">暂无图片</span></template></el-image>
           <div class="task-heading"><strong>{{ current.productName || '无可推送作品' }}</strong><el-tag size="small">{{ statusLabel(current) }}</el-tag></div>
           <dl><dt>应用</dt><dd>{{ current.appId ? '#' + current.appId : '未选择' }}</dd><dt>选取方式</dt><dd>{{ current.config.appId ? '手动指定' : '自动选择' }}</dd><dt>发送时间</dt><dd>{{ current.config.sendTime }}（用户当地时间）</dd><dt>模板</dt><dd>{{ templateName(current.config.templateId) }}</dd><dt>尝试 / 成功</dt><dd>{{ current.attempted }} / {{ current.sent }}</dd><dt>拒绝 / 未知</dt><dd>{{ current.rejected }} / {{ current.uncertain }}</dd><dt>点击</dt><dd>{{ current.clicked }}</dd></dl>
           <el-button @click="emit('snapshot', JSON.stringify(current.config), current.productName || '')">查看全部语言文案</el-button>
-          <div v-if="editable(current)" class="task-actions"><el-button :disabled="loading || busy || !settings" @click="edit">修改排期</el-button><el-button type="danger" plain :disabled="loading || busy" @click="remove">移除手动配置</el-button></div>
+          <div v-if="editable(current)" class="task-actions"><el-button :disabled="loading || busy || !settings" @click="edit()">修改排期</el-button><el-button type="danger" plain :disabled="loading || busy" @click="remove">移除手动配置</el-button></div>
           <p v-else class="hint">已进入全球发送时段或任务已固定，不能修改。</p>
         </template>
         <template v-else-if="!loading && !error">
           <p class="hint">当天暂无任务快照或手动排期。默认按全局配置自动选择新上架作品，任务创建后显示实际应用。</p>
           <p v-if="settings" class="hint">默认时间：{{ settings.sendTime }}（用户当地时间）<br>定时推送：{{ settings.enabled ? '已开启' : '已关闭' }}</p>
-          <el-button v-if="canCreate" type="primary" :disabled="!settings || busy" @click="edit">指定当天作品</el-button>
+          <el-button v-if="canCreate" type="primary" :disabled="!settings || busy" @click="edit()">指定当天作品</el-button>
         </template>
         <p class="hint">本日历展示每日定时任务；立即推送仍在下方独立记录。每日额度按北京时间统计。</p>
       </aside>
     </div>
     <el-dialog v-model="dialog" :title="editingDay + ' 每日精选排期'" width="680px" :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
       <el-form label-width="100px" :disabled="busy">
-        <el-form-item label="指定作品"><AppSearchSelect v-model="appId" width="100%" /></el-form-item>
+        <el-form-item label="指定作品"><AppSearchSelect v-model="appId" width="100%" @selected="rememberProduct" /></el-form-item>
+        <el-form-item v-if="appId" label="作品预览"><el-image class="editor-app-image" :src="appImage(appId)" fit="contain"><template #error><span class="image-placeholder">暂无图片</span></template></el-image></el-form-item>
         <el-form-item label="当地时间"><el-time-select v-model="draft.sendTime" start="00:00" step="00:01" end="23:59" /></el-form-item>
         <el-form-item label="消息模板"><el-select v-model="draft.templateId" @change="applyTemplate"><el-option v-for="t in templates" :key="t.id" :value="t.id" :label="t.name" /><el-option label="自定义文案" value="custom" /></el-select></el-form-item>
         <el-form-item label="语言文案"><el-tabs v-model="activeLanguage" class="language-tabs"><el-tab-pane v-for="locale in languages" :key="locale.code" :name="locale.code" :label="locale.name"><label :for="`plan-title-${locale.code}`">通知标题</label><el-input :id="`plan-title-${locale.code}`" v-model="messages[locale.code].title" maxlength="100" show-word-limit @input="draft.templateId = 'custom'" /><label :for="`plan-body-${locale.code}`">通知正文</label><el-input :id="`plan-body-${locale.code}`" v-model="messages[locale.code].body" type="textarea" :rows="3" maxlength="500" show-word-limit @input="draft.templateId = 'custom'" /></el-tab-pane></el-tabs></el-form-item>
@@ -42,6 +44,8 @@
 <script setup lang="ts">
 import { computed, ref, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { getProduct } from '@/api/products'
+import type { Product } from '@/types/product'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import { getIOSPushCalendar, saveIOSPushPlan, cancelIOSPushPlan, type IOSWatchfacePushSettings, type IOSPushCalendarDay, type IOSPushTemplate, type IOSPushMessage } from '@/api/ios-watchface-push'
 const props = defineProps<{ settings?: IOSWatchfacePushSettings; templates: IOSPushTemplate[]; revision: number }>()
@@ -65,10 +69,24 @@ const cutoffLabel = computed(() => {
   const value = cutoff(editingDay.value, draft.sendTime)
   return Number.isFinite(value) ? new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', dateStyle:'short', timeStyle:'short', hour12:false}).format(new Date(value)) : '请选择发送时间'
 })
+const products = ref<Record<number, Product>>({})
+const rememberProduct = (product: Product) => { products.value[product.appId] = product }
+const appImage = (id?: number | null) => {
+  const product = id ? products.value[id] : undefined
+  return product?.rawImageUrl || product?.garminImageUrl || product?.productImages?.find(image => image.imageUrl)?.imageUrl || ''
+}
+async function loadProducts(items: IOSPushCalendarDay[], requestId: number) {
+  await Promise.all([...new Set(items.flatMap(task => task.appId ? [task.appId] : []))].map(async id => {
+    try {
+      const result = await getProduct(id)
+      if (requestId === request && result.code === 0 && result.data) rememberProduct(result.data)
+    } catch { /* Keep task details usable when images are unavailable. */ }
+  }))
+}
 let request = 0
 async function load() {
   const id = ++request; loading.value = true; error.value = ''; tasks.value = []
-  try { const r = await getIOSPushCalendar(month.value); if (r.code !== 0) throw new Error(r.msg || '日历加载失败'); if (id === request) tasks.value = r.data || [] }
+  try { const r = await getIOSPushCalendar(month.value); if (r.code !== 0) throw new Error(r.msg || '日历加载失败'); if (id === request) { tasks.value = r.data || []; void loadProducts(tasks.value, id) } }
   catch(e) { if (id === request) error.value = e instanceof Error ? e.message : '日历加载失败' }
   finally { if (id === request) loading.value = false }
 }
@@ -76,12 +94,12 @@ function applyTemplate(id: string) {
   const t = props.templates.find(t => t.id === id)
   if (t) for (const l of languages) messages[l.code] = {...t.messages[l.code]}
 }
-function edit() {
-  if (!props.settings || (current.value && !editable(current.value))) return
-  editingDay.value = day.value
-  const config = current.value?.config || props.settings
+function edit(task: IOSPushCalendarDay | undefined = current.value) {
+  if (!props.settings || (task ? !editable(task) : !canCreate.value)) return
+  editingDay.value = task?.pushDay.slice(0,10) || day.value
+  const config = task?.config || props.settings
   Object.assign(draft, config, {enabled:true})
-  appId.value = current.value?.appId ?? undefined
+  appId.value = task?.appId ?? undefined
   for (const l of languages) messages[l.code] = {...(config.messages?.[l.code] || {title:config.title,body:config.body})}
   activeLanguage.value = 'zh-Hans'; dialog.value = true
 }
@@ -111,6 +129,10 @@ watch([month, () => props.revision], load, {immediate:true})
 h3 { margin: 0 0 12px; font-size: 16px; }
 .hint { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; }
 .calendar-layout { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 20px; margin-top: 16px; }
+.day-app-image { width: 48px; height: 48px; float: left; margin-right: 6px; }
+.detail-app-image { display: block; width: 100%; height: 200px; margin-bottom: 16px; }
+.editor-app-image { width: 140px; height: 140px; }
+.image-placeholder { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 10px; color: var(--el-text-color-secondary); }
 .day-cell { min-height: 110px; font-size: 12px; }
 .day-task { background: var(--el-fill-color-light); border-left: 3px solid var(--el-color-primary); padding: 5px; margin-top: 5px; border-radius: 4px; }
 .day-task span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -122,7 +144,7 @@ dt { color: var(--el-text-color-secondary); } dd { margin: 0; overflow-wrap: any
 .task-actions { margin-top: 16px; justify-content: flex-start; flex-wrap: wrap; }
 .language-tabs { width: 100%; min-width: 0; } .language-tabs label { display: block; margin-top: 12px; }
 :deep(.el-calendar) { --el-calendar-cell-width: auto; }
-:deep(.el-calendar__body) { padding: 12px 0; } :deep(.el-calendar-day) { min-height: 140px; }
+:deep(.el-calendar__body) { padding: 12px 0; } :deep(.el-calendar-day) { height: auto; min-height: 160px; }
 @media(max-width:1200px) { .calendar-layout { grid-template-columns: minmax(0,1fr); } }
 @media(max-width:650px) { .calendar-layout { overflow-x:auto; } :deep(.el-calendar) { min-width:600px; } .calendar-heading { align-items:flex-start; } }
 </style>
