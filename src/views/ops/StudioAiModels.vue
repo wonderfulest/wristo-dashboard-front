@@ -15,8 +15,9 @@
       <el-tag v-for="item in credentialLabels" :key="item.key" :type="credentials[item.key] ? 'success' : 'info'">
         {{ item.label }}：{{ credentials[item.key] ? '密钥已配置' : '未配置密钥' }}
       </el-tag>
-      <span>密钥由服务端环境变量管理；已配置不代表已验证模型访问权限。</span>
+      <span>OpenAI 支持下方后台 Key 管理；百炼使用服务端环境变量。已配置不代表已验证模型访问权限。</span>
     </div>
+    <OpenAiKeys v-if="mode === 'models'" @saved="refreshCredentials" />
     <ImageAiPricing v-if="mode === 'scenes'" />
     <template v-if="settings">
       <el-card v-if="mode === 'scenes'" shadow="never">
@@ -73,6 +74,7 @@
 <script setup lang="ts">
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import ConfigChanges from '@/components/credits/ConfigChanges.vue'
+import OpenAiKeys from '@/components/ops/OpenAiKeys.vue'
 import ImageAiPricing from '@/components/ops/ImageAiPricing.vue'
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -127,6 +129,10 @@ function sceneStatus(scene: AiScene) {
 }
 const sceneReady = (scene: AiScene) => sceneStatus(scene) === '可用'
 function apply(data: AiAdminView) { loadedVersion = data.version; settings.value = { ...data.settings, enabled: data.settings.enabled !== false }; credentials.value = data.credentials; active.value = data.active }
+async function refreshCredentials() {
+  try { const r = await getStudioAi(); if (r.code === 0 && r.data) credentials.value = r.data.credentials; else throw new Error() }
+  catch { error.value = 'Key 已保存，但凭据状态刷新失败，请刷新核对。' }
+}
 async function load() {
   loading.value = true; error.value = ''; settings.value = undefined
   try { const response = await getStudioAi(); if (response.code !== 0 || !response.data) throw new Error(); apply(response.data) }
