@@ -11,6 +11,19 @@
     </el-alert>
     <ListSearchPanel>
       <div class="list-search-field">
+        <span class="list-search-label">用户 ID</span>
+        <el-input
+          v-model="searchUserIdText"
+          aria-label="用户 ID"
+          placeholder="输入用户 ID 精确搜索"
+          inputmode="numeric"
+          clearable
+          @input="searchUserId = undefined"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        />
+      </div>
+      <div class="list-search-field">
         <span class="list-search-label">用户</span>
         <UserSelect aria-label="用户" v-model="searchUserId" placeholder="按用户搜索" @change="handleUserChange" />
       </div>
@@ -18,6 +31,19 @@
         <span class="list-search-label">角色</span>
         <el-select aria-label="角色" v-model="query.roleId" clearable filterable placeholder="按角色筛选" style="width: 220px; margin-right: 12px;">
           <el-option v-for="role in roleOptions" :key="role.id" :label="role.roleName" :value="role.id" />
+        </el-select>
+      </div>
+      <div class="list-search-field">
+        <span class="list-search-label">系统禁用</span>
+        <el-select
+          v-model="query.status"
+          aria-label="系统禁用"
+          clearable
+          placeholder="全部状态"
+          @clear="query.status = undefined"
+        >
+          <el-option label="未禁用" :value="1" />
+          <el-option label="已禁用" :value="0" />
         </el-select>
       </div>
       <template #query>
@@ -216,10 +242,12 @@ const query = ref<UserPageQueryDTO>({
 })
 
 const searchUserId = ref<number | undefined>(undefined)
+const searchUserIdText = ref('')
 
 const formatCount = (value?: number) => typeof value === 'number' ? value.toLocaleString() : '-'
 
 const handleUserChange = (val?: number) => {
+  searchUserIdText.value = ''
   query.value.userId = val
   query.value.pageNum = 1
   fetchUsers()
@@ -273,12 +301,19 @@ const fetchRoles = async () => {
 }
 
 const handleSearch = () => {
+  const userIdText = searchUserIdText.value.trim()
+  if (userIdText && (!/^\d+$/.test(userIdText) || !Number.isSafeInteger(Number(userIdText)) || Number(userIdText) <= 0)) {
+    ElMessage.warning('请输入有效的正整数用户 ID')
+    return
+  }
+  query.value.userId = userIdText ? Number(userIdText) : searchUserId.value
   query.value.pageNum = 1
   fetchUsers()
 }
 
 const handleReset = async () => {
   searchUserId.value = undefined
+  searchUserIdText.value = ''
   query.value = { pageNum: 1, pageSize: query.value.pageSize, userId: undefined, username: undefined, roleId: undefined, email: undefined }
   if (route.query.overview === '1') await router.replace({ path: route.path, query: {} })
   else fetchUsers()
@@ -402,6 +437,7 @@ const handleSave = async () => {
 
 watch(() => route.query, () => {
   searchUserId.value = undefined
+  searchUserIdText.value = ''
   query.value = { pageNum: 1, pageSize: query.value.pageSize, orderBy: 'id desc', ...parseOverviewFilters(route.query) }
   fetchUsers()
 })
