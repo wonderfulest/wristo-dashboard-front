@@ -1,5 +1,6 @@
 <template>
   <div class="segments-page">
+    <MarketingWorkflowNav />
     <div class="page-header">
       <div style="display:flex; gap:8px;">
         <el-button @click="handleRefreshAll">刷新全部</el-button>
@@ -41,6 +42,7 @@
       <TableActionColumn>
         <template #default="scope">
           <el-button size="small" @click="$router.push(`/marketing/segments/${scope.row.id}`)">查看用户</el-button>
+          <el-button size="small" type="primary" @click="$router.push({ path: '/marketing/campaigns/new', query: { segmentId: scope.row.id, create: '1' } })">创建邮件活动</el-button>
           <el-button size="small" @click="openEdit(scope.row)">编辑</el-button>
           <el-button size="small" @click="handleRefreshOne(scope.row)">刷新</el-button>
           <el-button
@@ -102,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, onMounted } from 'vue'

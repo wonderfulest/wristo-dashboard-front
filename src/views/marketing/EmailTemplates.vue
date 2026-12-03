@@ -63,8 +63,11 @@
     </div>
 
     <EmailScenarioTest v-model="scenarioTestVisible" />
+    <el-dialog v-model="previewVisible" title="邮件预览" width="min(960px, 95vw)" destroy-on-close>
+      <EmailTemplatePreview v-if="previewVisible && previewRow" :template-id="previewRow.id" />
+    </el-dialog>
 
-    <el-dialog v-model="testSendVisible" title="测试发送" width="800">
+    <el-dialog v-model="testSendVisible" title="测试发送" width="min(960px, 95vw)" destroy-on-close>
       <el-form label-width="80px">
         <el-form-item label="目标邮箱">
           <el-input v-model="testToEmail" placeholder="example@domain.com" />
@@ -73,6 +76,7 @@
           <el-input v-model="testVariables" type="textarea" :rows="10" placeholder='{"userName":"测试"}' />
         </el-form-item>
       </el-form>
+      <EmailTemplatePreview v-if="testSendVisible && currentRow" :template-id="currentRow.id" :variables-json="testVariables" />
       <template #footer>
         <el-button @click="testSendVisible=false">取消</el-button>
         <el-button type="primary" :loading="testSending" @click="doTestSend">发送</el-button>
@@ -115,7 +119,6 @@ import { formatDateTime } from '@/utils/date'
 import {
   fetchEmailTemplatePage,
   deleteEmailTemplate,
-  previewEmailTemplateJson,
   testSendEmailTemplate,
   getEmailTemplateById,
   createEmailTemplate
@@ -124,6 +127,10 @@ import type { EmailTemplate } from '@/types/email-template'
 import { generateVariablesJsonFromHtml } from '@/utils/mock-data'
 
 import EmailScenarioTest from './components/EmailScenarioTest.vue'
+import EmailTemplatePreview from './components/EmailTemplatePreview.vue'
+
+const previewVisible = ref(false)
+const previewRow = ref<EmailTemplate | null>(null)
 
 const scenarioTestVisible = ref(false)
 const router = useRouter()
@@ -164,7 +171,7 @@ const fetchPage = async () => {
       templateFileName: searchFile.value?.trim() || undefined
     })
     if (res.code === 0 && res.data) {
-      list.value = res.data.list
+      list.value = res.data.list.filter(t => !/^(?:zh\/)?(?:campaign-run-|workflow-)/.test(t.templateFileName || ''))
       total.value = res.data.total
     }
   } finally {
@@ -225,18 +232,9 @@ const doCreate = async () => {
   }
 }
 
-const openPreview = async (row: EmailTemplate) => {
-  try {
-    const res = await previewEmailTemplateJson(row.id)
-    if (res.code === 0 && typeof res.data === 'string') {
-      const w = window.open('', '_blank')
-      if (w) {
-        w.document.open()
-        w.document.write(res.data)
-        w.document.close()
-      }
-    }
-  } catch {}
+const openPreview = (row: EmailTemplate) => {
+  previewRow.value = row
+  previewVisible.value = true
 }
 
 const goEdit = (row: EmailTemplate) => {

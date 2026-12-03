@@ -579,11 +579,21 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/marketing/campaign-plans',
+      name: 'CampaignPlans',
+      redirect: to => ({ path: to.query.create === '1' ? '/marketing/campaigns/new' : '/marketing/campaigns', query: to.query }),
+      meta: { requiresAuth: true, title: '周期邮件计划' }
+    },
+    {
       path: '/marketing/campaigns',
       name: 'Campaigns',
-      component: () => import('@/views/marketing/Campaigns.vue'),
+      component: () => import('@/views/marketing/MarketingWorkspace.vue'),
       meta: { requiresAuth: true }
     },
+    { path: '/marketing/campaigns/new', name: 'CampaignWizardNew', component: () => import('@/views/marketing/CampaignWizard.vue'), meta: { requiresAuth: true } },
+    { path: '/marketing/campaigns/:id', redirect: to => `/marketing/campaigns/${to.params.id}/edit` },
+    { path: '/marketing/campaigns/:id/edit', name: 'CampaignWizardEdit', component: () => import('@/views/marketing/CampaignWizard.vue'), meta: { requiresAuth: true } },
+    { path: '/marketing/campaigns/history', name: 'CampaignHistory', component: () => import('@/views/marketing/Campaigns.vue'), meta: { requiresAuth: true } },
     {
       path: '/marketing/customers',
       name: 'Customers',
@@ -617,6 +627,7 @@ const router = createRouter({
     {
       path: '/marketing/push-records',
       name: 'CampaignPushRecords',
+      beforeEnter: to => Number(to.query.campaignId) > 0 ? true : '/marketing/campaigns/history',
       component: () => import('@/views/marketing/CampaignPushRecords.vue'),
       meta: { requiresAuth: true }
     },

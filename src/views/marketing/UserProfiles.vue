@@ -1,31 +1,39 @@
 <template>
   <div class="user-profiles-page">
+    <MarketingWorkflowNav />
     <div class="page-header">
-      <el-button type="success" @click="openCreate">新增画像</el-button>
+      <div>
+        <h2>用户画像</h2>
+        <p>查看用户设备、购买与试用情况，为人群筛选提供依据。</p>
+      </div>
+      <el-button type="primary" @click="openCreate">新增画像</el-button>
     </div>
 
-    <ListSearchPanel class="user-profiles-search">
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">用户ID</span>
-        <el-input aria-label="用户ID" v-model.number="query.userId" placeholder="按用户ID搜索" clearable style="width: 160px; margin-right: 12px;" />
-      </div>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">名称</span>
-        <el-input aria-label="名称" v-model="query.name" placeholder="按名称搜索" clearable style="width: 200px; margin-right: 12px;" />
-      </div>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">国家</span>
-        <el-input aria-label="国家" v-model="query.country" placeholder="按国家搜索" clearable style="width: 200px; margin-right: 12px;" />
-      </div>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">城市</span>
-        <el-input aria-label="城市" v-model="query.city" placeholder="按城市搜索" clearable style="width: 200px; margin-right: 12px;" />
+    <ListSearchPanel>
+      <div class="list-search-field">
+        <span class="list-search-label">用户 ID</span>
+        <el-input v-model="userIdInput" aria-label="用户 ID" placeholder="精确匹配用户 ID" clearable @keyup.enter="handleSearch" />
       </div>
       <div class="list-search-field">
-        <span class="list-search-label">状态</span>
-        <el-select aria-label="状态" v-model="query.status" clearable placeholder="状态" style="width: 140px; margin-right: 12px;">
-          <el-option :value="1" label="启用" />
-          <el-option :value="0" label="禁用" />
+        <span class="list-search-label">国家</span>
+        <el-input v-model="query.country" aria-label="国家" placeholder="国家名称或代码（精确匹配）" clearable @keyup.enter="handleSearch" />
+      </div>
+      <div class="list-search-field">
+        <span class="list-search-label">设备</span>
+        <el-input v-model="query.watchModel" aria-label="设备" placeholder="型号或设备标识（精确匹配）" clearable @keyup.enter="handleSearch" />
+      </div>
+      <div class="list-search-field">
+        <span class="list-search-label">购买情况</span>
+        <el-select v-model="query.hasPurchased" aria-label="购买情况" clearable placeholder="全部" style="width: 150px">
+          <el-option :value="true" label="有购买记录" />
+          <el-option :value="false" label="购买次数为 0" />
+        </el-select>
+      </div>
+      <div class="list-search-field">
+        <span class="list-search-label">套餐</span>
+        <el-select v-model="query.hasBundle" aria-label="套餐" clearable placeholder="全部" style="width: 150px">
+          <el-option :value="1" label="持有套餐" />
+          <el-option :value="0" label="未持有套餐" />
         </el-select>
       </div>
       <template #query>
@@ -34,287 +42,235 @@
       </template>
     </ListSearchPanel>
 
-    <el-table :data="list" style="width: 100%" :loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
+    <div class="list-caption">
+      <span>符合条件的画像 <strong>{{ total }}</strong> 条</span>
+      <span>行为数据以最近同步结果为准；暂无表示未记录。</span>
+    </div>
+    <el-table ref="tableRef" v-loading="loading" :data="list" row-key="id" :default-sort="{ prop: 'id', order: 'descending' }" @sort-change="handleSortChange">
       <TableActionColumn>
-        <template #default="scope">
-          <el-button size="small" @click="openEdit(scope.row)">编辑</el-button>
-          <el-popconfirm title="确定删除该画像吗？" @confirm="doDelete(scope.row)">
-            <template #reference>
-              <el-button size="small" type="danger">删除</el-button>
-            </template>
+        <template #default="{ row }">
+          <el-button size="small" @click="openDetail(row)">详情</el-button>
+          <el-button size="small" @click="openEdit(row)">编辑</el-button>
+          <el-popconfirm title="确定删除该画像吗？" @confirm="doDelete(row)">
+            <template #reference><el-button size="small" type="danger">删除</el-button></template>
           </el-popconfirm>
         </template>
       </TableActionColumn>
-
-      <el-table-column prop="id" label="ID" width="80" sortable="custom" />
-      <el-table-column prop="userId" label="用户ID" width="100" sortable="custom" />
-      <el-table-column prop="name" label="姓名" min-width="140" sortable="custom" />
-      <el-table-column prop="gender" label="性别" width="100" />
-      <el-table-column prop="age" label="年龄" width="100" sortable="custom" />
-      <el-table-column prop="country" label="国家" min-width="120" sortable="custom" />
-      <el-table-column prop="city" label="城市" min-width="120" sortable="custom" />
-      <el-table-column prop="status" label="状态" width="100">
+      <el-table-column prop="userId" label="用户 ID" min-width="150" sortable="custom">
         <template #default="{ row }">
-          <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
+          <el-button link type="primary" @click="openDetail(row)">{{ row.userId ?? '暂无' }}</el-button>
+          <div class="secondary">画像 #{{ row.id }}</div>
         </template>
       </el-table-column>
-      <el-table-column prop="updatedAt" label="更新时间" min-width="180" sortable="custom">
-        <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
+      <el-table-column prop="country" label="国家" min-width="110">
+        <template #default="{ row }">{{ row.country || '暂无' }}</template>
       </el-table-column>
+      <el-table-column prop="watchModel" label="设备型号 / 标识" min-width="175" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.watchModel || '暂无' }}</template>
+      </el-table-column>
+      <el-table-column prop="purchaseCount" label="购买次数" min-width="120" sortable="custom">
+        <template #default="{ row }"><strong>{{ row.purchaseCount ?? '暂无' }}</strong></template>
+      </el-table-column>
+      <el-table-column prop="trialCount" label="试用次数" min-width="120" sortable="custom">
+        <template #default="{ row }">{{ row.trialCount ?? '暂无' }}</template>
+      </el-table-column>
+      <el-table-column prop="lastPurchaseTime" label="最近购买时间" min-width="185" sortable="custom">
+        <template #default="{ row }">{{ dateTime(row.lastPurchaseTime) }}</template>
+      </el-table-column>
+      <el-table-column label="套餐" min-width="115">
+        <template #default="{ row }"><el-tag :type="row.hasBundle === 1 ? 'success' : 'info'">{{ bundleLabel(row.hasBundle) }}</el-tag></template>
+      </el-table-column>
+      <el-table-column label="购买分类" min-width="180">
+        <template #default="{ row }">
+          <div class="tags" v-if="categories(row.purchaseCategories).length">
+            <el-tag v-for="category in categories(row.purchaseCategories).slice(0, 2)" :key="category" type="info">{{ category }}</el-tag>
+            <el-button v-if="categories(row.purchaseCategories).length > 2" link type="primary" @click="openDetail(row)">查看全部</el-button>
+          </div>
+          <span v-else class="secondary">暂无</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="updatedAt" label="画像更新时间" min-width="185" sortable="custom">
+        <template #default="{ row }">{{ dateTime(row.updatedAt) }}</template>
+      </el-table-column>
+      <template #empty><el-empty description="暂无符合条件的用户画像" /></template>
     </el-table>
-
     <div class="pagination-bar">
-      <el-pagination
-        background
-        layout="total, sizes, prev, pager, next, jumper"
-        :current-page="query.pageNum"
-        :page-size="query.pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50, 100]"
-        @current-change="handlePageChange"
-        @size-change="handleSizeChange"
-      />
+      <el-pagination background layout="total, sizes, prev, pager, next, jumper" :current-page="query.pageNum" :page-size="query.pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" @current-change="handlePageChange" @size-change="handleSizeChange" />
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑画像' : '新增画像'" width="820">
-      <el-form :model="form" label-width="100px">
-        <el-form-item label="用户ID">
-          <el-input v-model.number="form.userId" />
-        </el-form-item>
-        <el-form-item label="姓名">
-          <el-input v-model="form.name" maxlength="50" show-word-limit />
-        </el-form-item>
-        <el-form-item label="性别">
-          <el-select v-model="form.gender" style="width: 160px;">
-            <el-option label="男" value="male" />
-            <el-option label="女" value="female" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="年龄">
-          <el-input v-model.number="form.age" />
-        </el-form-item>
-        <el-form-item label="国家">
-          <el-input v-model="form.country" />
-        </el-form-item>
-        <el-form-item label="城市">
-          <el-input v-model="form.city" />
-        </el-form-item>
-        <el-form-item label="兴趣">
-          <el-input v-model="form.interests" type="textarea" :rows="2" />
-        </el-form-item>
-        <el-form-item label="标签">
-          <el-input v-model="form.tags" type="textarea" :rows="2" />
-        </el-form-item>
-        <el-form-item label="扩展JSON">
-          <el-input v-model="form.extJson" type="textarea" :rows="4" />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="form.status" style="width: 160px;">
-            <el-option label="启用" :value="1" />
-            <el-option label="禁用" :value="0" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+    <el-drawer v-model="detailVisible" title="用户画像详情" size="min(680px, 100vw)">
+      <template v-if="selected">
+        <div class="detail-heading">
+          <h2>用户 {{ selected.userId ?? '暂无' }}</h2>
+          <span class="secondary">画像 #{{ selected.id }} · 更新于 {{ dateTime(selected.updatedAt) }}</span>
+        </div>
+        <h3>购买与试用</h3>
+        <div class="metric-grid">
+          <div><span>购买次数</span><strong>{{ selected.purchaseCount ?? '暂无' }}</strong></div>
+          <div><span>试用次数</span><strong>{{ selected.trialCount ?? '暂无' }}</strong></div>
+          <div><span>套餐持有情况</span><strong>{{ bundleLabel(selected.hasBundle) }}</strong></div>
+        </div>
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="最近购买时间">{{ dateTime(selected.lastPurchaseTime) }}</el-descriptions-item>
+          <el-descriptions-item label="购买分类"><div class="tags" v-if="categories(selected.purchaseCategories).length"><el-tag v-for="category in categories(selected.purchaseCategories)" :key="category">{{ category }}</el-tag></div><span v-else>暂无</span></el-descriptions-item>
+        </el-descriptions>
+        <p class="secondary">购买与试用次数来自画像同步，并非实时订单统计；未记录的数据不会按 0 展示。</p>
+        <h3>设备与基础资料</h3>
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="设备型号 / 标识">{{ selected.watchModel || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="国家">{{ selected.country || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="性别">{{ genderLabel(selected.gender) }}</el-descriptions-item>
+          <el-descriptions-item label="年龄">{{ selected.age ?? '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="生日">{{ selected.birthday ? formatDate(selected.birthday) : '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="画像创建时间">{{ dateTime(selected.createdAt) }}</el-descriptions-item>
+        </el-descriptions>
       </template>
+    </el-drawer>
+
+    <el-dialog v-model="dialogVisible" :title="currentId ? '编辑基础资料' : '新增画像'" width="min(560px, 95vw)">
+      <el-alert title="购买、试用和套餐数据由同步维护，编辑基础资料不会修改这些数据。" type="info" :closable="false" show-icon />
+      <el-form class="profile-form" :model="form" label-width="110px">
+        <el-form-item label="用户 ID" required><el-input v-model="formUserId" :disabled="currentId !== null" placeholder="请输入用户 ID" /></el-form-item>
+        <el-form-item label="国家"><el-input v-model="form.country" maxlength="100" /></el-form-item>
+        <el-form-item label="设备型号 / 标识"><el-input v-model="form.watchModel" maxlength="100" /></el-form-item>
+        <el-form-item label="性别"><el-select v-model="form.gender" placeholder="暂无"><el-option label="男" value="male" /><el-option label="女" value="female" /><el-option label="其他" value="other" /><el-option label="暂无" value="" /></el-select></el-form-item>
+        <el-form-item label="年龄"><el-input-number v-model="form.age" :min="0" :max="150" :precision="0" /></el-form-item>
+        <el-form-item label="生日"><el-date-picker v-model="form.birthday" type="date" value-format="YYYY-MM-DD" :clearable="false" placeholder="选择生日" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="handleSave">保存</el-button></template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { pageUserProfiles, createUserProfile, updateUserProfile, deleteUserProfile, type UserProfileVO, type UserProfileCreateDTO, type UserProfileUpdateDTO } from '@/api/user-profile'
-import { formatDateTime } from '@/utils/date'
+import { pageUserProfiles, createUserProfile, updateUserProfile, deleteUserProfile, type UserProfileVO, type UserProfileUpdateDTO, type UserProfilePageQueryDTO } from '@/api/user-profile'
+import { formatDateTime, formatDate } from '@/utils/date'
 
 const loading = ref(false)
 const saving = ref(false)
 const list = ref<UserProfileVO[]>([])
 const total = ref(0)
 const dialogVisible = ref(false)
-const isEdit = ref(false)
+const detailVisible = ref(false)
+const selected = ref<UserProfileVO>()
 const currentId = ref<number | null>(null)
-
-const defaultSort = ref<{ prop: string; order: 'ascending' | 'descending' }>({ prop: 'id', order: 'descending' })
-
-const query = ref({
-  pageNum: 1,
-  pageSize: 10,
-  userId: undefined as number | undefined,
-  name: undefined as string | undefined,
-  country: undefined as string | undefined,
-  city: undefined as string | undefined,
-  status: undefined as number | undefined,
-  orderBy: 'id desc' as string | undefined,
-})
-
-const form = ref<UserProfileCreateDTO>({
-  userId: undefined,
-  name: '',
-  gender: undefined,
-  age: undefined,
-  country: '',
-  city: '',
-  interests: '',
-  tags: '',
-  extJson: '',
-  status: 1,
-})
-
+const userIdInput = ref('')
+const formUserId = ref('')
+const tableRef = ref()
+const query = ref<UserProfilePageQueryDTO>({ pageNum: 1, pageSize: 10, orderBy: 'id desc' })
+const form = ref<UserProfileUpdateDTO>({})
+const dateTime = (value?: string) => value ? formatDateTime(value) : '暂无'
+const bundleLabel = (value?: number) => value === 1 ? '持有套餐' : value === 0 ? '未持有套餐' : '暂无'
+const genderLabel = (value?: string) => ({ male: '男', female: '女', other: '其他' }[value || ''] || value || '暂无')
+const categories = (value?: string): string[] => {
+  if (!value?.trim()) return []
+  try {
+    const parsed = JSON.parse(value)
+    if (Array.isArray(parsed)) return [...new Set(parsed.filter((item): item is string => typeof item === 'string' && !!item.trim()).map(item => item.trim()))]
+    if (typeof parsed === 'string') return [parsed]
+    return [value]
+  } catch { return value.split(/[,，]/).map(item => item.trim()).filter(Boolean) }
+}
+const parseUserId = (value: string) => {
+  if (!/^\d+$/.test(value.trim())) return undefined
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+}
+let requestVersion = 0
 const fetchPage = async () => {
+  const version = ++requestVersion
   loading.value = true
   try {
-    const res = await pageUserProfiles(query.value)
-    if (res.code === 0 && res.data) {
-      list.value = res.data.list
-      total.value = res.data.total
-    } else {
-      ElMessage.error(res.msg || '获取用户画像失败')
-    }
-  } catch (e) {
-    ElMessage.error('获取用户画像失败')
-  } finally {
-    loading.value = false
-  }
+    const res = await pageUserProfiles({ ...query.value })
+    if (version !== requestVersion) return
+    if (res.code !== 0 || !res.data) throw new Error(res.msg || '获取用户画像失败')
+    list.value = res.data.list
+    total.value = res.data.total
+  } catch (error) {
+    if (version !== requestVersion) return
+    list.value = []
+    total.value = 0
+    ElMessage.error(error instanceof Error ? error.message : '获取用户画像失败')
+  } finally { if (version === requestVersion) loading.value = false }
 }
-
 const handleSearch = () => {
+  const userId = parseUserId(userIdInput.value)
+  if (userIdInput.value.trim() && userId === undefined) return ElMessage.warning('请输入有效的用户 ID')
+  query.value.userId = userId
+  query.value.country = query.value.country?.trim() || undefined
+  query.value.watchModel = query.value.watchModel?.trim() || undefined
   query.value.pageNum = 1
   fetchPage()
 }
-
 const handleReset = () => {
-  const size = query.value.pageSize
-  query.value = { pageNum: 1, pageSize: size, userId: undefined, name: undefined, country: undefined, city: undefined, status: undefined, orderBy: 'id desc' }
+  userIdInput.value = ''
+  query.value = { pageNum: 1, pageSize: query.value.pageSize, orderBy: 'id desc' }
+  tableRef.value?.clearSort()
   fetchPage()
 }
-
-const handlePageChange = (page: number) => {
-  query.value.pageNum = page
-  fetchPage()
-}
-
-const handleSizeChange = (size: number) => {
-  query.value.pageSize = size
+const handlePageChange = (page: number) => { query.value.pageNum = page; fetchPage() }
+const handleSizeChange = (size: number) => { query.value.pageSize = size; query.value.pageNum = 1; fetchPage() }
+const handleSortChange = ({ prop, order }: { prop: string; order: string | null }) => {
+  query.value.orderBy = prop && order ? `${prop} ${order === 'ascending' ? 'asc' : 'desc'}` : 'id desc'
   query.value.pageNum = 1
   fetchPage()
 }
-
-const handleSortChange = (payload: { column: any; prop: string; order: 'ascending' | 'descending' | null }) => {
-  const { prop, order } = payload || ({} as any)
-  if (!order || !prop) {
-    query.value.orderBy = undefined
-  } else {
-    const dir = order === 'ascending' ? 'asc' : 'desc'
-    query.value.orderBy = `${prop} ${dir}`
-  }
-  query.value.pageNum = 1
-  fetchPage()
-}
-
-const openCreate = () => {
-  isEdit.value = false
-  currentId.value = null
-  form.value = { userId: undefined, name: '', gender: undefined, age: undefined, country: '', city: '', interests: '', tags: '', extJson: '', status: 1 }
-  dialogVisible.value = true
-}
-
+const openDetail = (row: UserProfileVO) => { selected.value = row; detailVisible.value = true }
+const openCreate = () => { currentId.value = null; formUserId.value = ''; form.value = {}; dialogVisible.value = true }
 const openEdit = (row: UserProfileVO) => {
-  isEdit.value = true
   currentId.value = row.id
-  form.value = {
-    userId: row.userId,
-    name: row.name,
-    gender: row.gender as any,
-    age: row.age as any,
-    country: row.country,
-    city: row.city,
-    interests: row.interests,
-    tags: row.tags,
-    extJson: row.extJson,
-    status: row.status,
-  }
+  formUserId.value = row.userId == null ? '' : String(row.userId)
+  form.value = { country: row.country, watchModel: row.watchModel, gender: row.gender, age: row.age, birthday: row.birthday ? formatDate(row.birthday) : undefined }
   dialogVisible.value = true
 }
-
 const handleSave = async () => {
+  const userId = parseUserId(formUserId.value)
+  if (!currentId.value && userId === undefined) return ElMessage.warning('请输入有效的用户 ID')
   saving.value = true
   try {
-    if (isEdit.value && currentId.value) {
-      const payload: UserProfileUpdateDTO = { ...form.value }
-      const res = await updateUserProfile(currentId.value, payload)
-      if (res.code === 0) {
-        ElMessage.success('更新成功')
-        dialogVisible.value = false
-        fetchPage()
-      }
-    } else {
-      const payload: UserProfileCreateDTO = { ...form.value }
-      const res = await createUserProfile(payload)
-      if (res.code === 0) {
-        ElMessage.success('创建成功')
-        dialogVisible.value = false
-        fetchPage()
-      }
-    }
-  } finally {
-    saving.value = false
-  }
+    const res = currentId.value ? await updateUserProfile(currentId.value, { ...form.value }) : await createUserProfile({ ...form.value, userId: userId! })
+    if (res.code !== 0) throw new Error(res.msg || '保存失败')
+    ElMessage.success('保存成功')
+    dialogVisible.value = false
+    await fetchPage()
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败') }
+  finally { saving.value = false }
 }
-
 const doDelete = async (row: UserProfileVO) => {
   try {
     const res = await deleteUserProfile(row.id)
-    if (res.code === 0) {
-      ElMessage.success('删除成功')
-      fetchPage()
-    }
-  } catch {}
+    if (res.code !== 0) throw new Error(res.msg || '删除失败')
+    ElMessage.success('删除成功')
+    if (list.value.length === 1 && (query.value.pageNum || 1) > 1) query.value.pageNum!--
+    await fetchPage()
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '删除失败') }
 }
-
 onMounted(fetchPage)
 </script>
 
 <style scoped>
-.user-profiles-page {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.user-profiles-search {
-  flex: 0 0 auto;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.page-header h2 {
-  margin: 0;
-  color: #333;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.filters {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.pagination-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 12px;
-}
+.user-profiles-page { display: flex; flex-direction: column; gap: 16px; }
+.page-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+h2 { margin: 0; font-size: 22px; color: var(--el-text-color-primary); }
+.page-header p, .secondary { color: var(--el-text-color-secondary); font-size: 13px; }
+.page-header p { margin: 8px 0 0; }
+.list-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--el-text-color-secondary); font-size: 13px; }
+.list-caption strong { color: var(--el-text-color-primary); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
+.tags :deep(.el-tag) { max-width: 100%; height: auto; min-height: 24px; white-space: normal; }
+.pagination-bar { display: flex; justify-content: flex-end; overflow-x: auto; }
+.detail-heading { margin-bottom: 24px; }
+.detail-heading h2 { margin-bottom: 8px; }
+h3 { font-size: 15px; margin: 24px 0 12px; }
+.metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.metric-grid > div { padding: 16px; background: var(--el-fill-color-light); border-radius: 8px; }
+.metric-grid span { display: block; color: var(--el-text-color-secondary); font-size: 13px; margin-bottom: 12px; }
+.metric-grid strong { font-size: 22px; }
+.profile-form { margin-top: 20px; }
+@media (max-width: 640px) { .metric-grid { grid-template-columns: 1fr; } }
 </style>

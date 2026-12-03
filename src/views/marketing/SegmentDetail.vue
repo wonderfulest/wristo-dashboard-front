@@ -1,6 +1,8 @@
 <template>
   <div class="segment-detail" v-loading="loading">
+    <MarketingWorkflowNav />
     <div class="page-header">
+      <el-button v-if="segment" type="primary" @click="$router.push({ path: '/marketing/campaigns/new', query: { segmentId: segment.id, create: '1' } })">创建邮件活动</el-button>
       <el-button @click="$router.push('/marketing/segments')">返回客群列表</el-button>
       <el-button v-if="segment" type="primary" :loading="refreshing" :disabled="loading" @click="refreshMembers">刷新客群</el-button>
     </div>
@@ -63,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'

@@ -4,43 +4,31 @@ import type { ApiResponse, PageResponse } from '@/types/api'
 export interface UserProfileVO {
   id: number
   userId?: number
-  name?: string
+  country?: string
+  watchModel?: string
+  purchaseCount?: number
+  trialCount?: number
+  purchaseCategories?: string
+  lastPurchaseTime?: string
+  hasBundle?: number
   gender?: string
   age?: number
-  country?: string
-  city?: string
-  interests?: string
-  tags?: string
-  extJson?: string
-  status?: number
-  createdAt: string
-  updatedAt: string
+  birthday?: string
+  createdAt?: string
+  updatedAt?: string
 }
 
-export interface UserProfileCreateDTO {
-  userId?: number
-  name?: string
-  gender?: string
-  age?: number
-  country?: string
-  city?: string
-  interests?: string
-  tags?: string
-  extJson?: string
-  status?: number
-}
-
+// Behavior metrics are maintained by synchronization, not by the profile editor.
 export interface UserProfileUpdateDTO {
-  userId?: number
-  name?: string
+  country?: string
+  watchModel?: string
   gender?: string
   age?: number
-  country?: string
-  city?: string
-  interests?: string
-  tags?: string
-  extJson?: string
-  status?: number
+  birthday?: string
+}
+
+export interface UserProfileCreateDTO extends UserProfileUpdateDTO {
+  userId: number
 }
 
 export interface UserProfilePageQueryDTO {
@@ -48,10 +36,10 @@ export interface UserProfilePageQueryDTO {
   pageSize?: number
   orderBy?: string
   userId?: number
-  name?: string
   country?: string
-  city?: string
-  status?: number
+  watchModel?: string
+  hasPurchased?: boolean
+  hasBundle?: number
 }
 
 export const createUserProfile = (data: UserProfileCreateDTO): Promise<ApiResponse<UserProfileVO>> => {

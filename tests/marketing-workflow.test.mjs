@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  latestRequest,
+  validateMail,
+  scheduledInstant,
+} from '../src/utils/marketingWorkflow.ts'
+test('preview requests become stale at edit time, before debounce sends the next request', async () => {
+  const requests = latestRequest()
+  let resolve
+  const first = requests.invalidate()
+  const pending = new Promise((r) => {
+    resolve = r
+  })
+  requests.invalidate() // edit occurred; second request has not started
+  resolve('old html')
+  await pending
+  assert.equal(requests.current(first), false)
+  const next = requests.invalidate()
+  assert.equal(requests.current(next), true)
+  requests.invalidate() // unmounted
+  assert.equal(requests.current(next), false)
+})
+test('email validation rejects primitive JSON and missing content while preserving valid object', () => {
+  for (const variables of ['null', '[]', '5', 'true', '"text"', 'broken'])
+    assert.throws(() => validateMail('Subject', '<p>Body</p>', variables))
+  assert.throws(() => validateMail('', '<p>Body</p>', '{}'))
+  assert.throws(() => validateMail('Subject', ' ', '{}'))
+  assert.doesNotThrow(() =>
+    validateMail('Subject', '<p>Body</p>', '{"name":"Wristo"}'),
+  )
+})
+test('one-time picker preserves exact instant across timezone boundaries', () => {
+  assert.equal(
+    scheduledInstant(new Date('2026-12-04T09:30:00+08:00')),
+    '2026-12-04T01:30:00.000Z',
+  )
+  assert.equal(scheduledInstant(null), null)
+  assert.throws(() => scheduledInstant(new Date('invalid')))
+})

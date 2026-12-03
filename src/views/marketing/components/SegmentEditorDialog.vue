@@ -1,6 +1,6 @@
 <template>
-  <el-dialog v-model="innerVisible" :title="isEdit ? '编辑分群' : '新增分群'" width="860" @closed="onClosed">
-    <el-form :model="form" label-width="100px">
+  <el-dialog v-model="innerVisible" :title="isEdit ? '编辑分群' : '新增分群'" width="860" :close-on-click-modal="!pending" :close-on-press-escape="!pending" :show-close="!pending" @closed="onClosed">
+    <el-form :model="form" label-width="100px" :disabled="pending">
       <el-form-item label="名称" required>
         <el-input v-model="form.name" maxlength="50" show-word-limit />
       </el-form-item>
@@ -13,13 +13,19 @@
       <el-form-item label="条件列表">
         <div class="conditions-wrap">
           <div class="condition-row" v-for="(c, idx) in ruleBuilder.conditions" :key="idx">
-            <el-select v-model="c.field" placeholder="字段" style="width: 280px">
+            <el-select v-model="c.field" @change="onFieldChange(c)" placeholder="字段" style="width: 280px">
               <el-option v-for="f in fieldOptions" :key="f.value" :label="f.label" :value="f.value" />
             </el-select>
-            <el-select v-model="c.op" placeholder="操作符" style="width: 140px">
+            <el-select v-model="c.op" :disabled="c.field === 'bundle_purchase_region'" placeholder="操作符" style="width: 140px">
               <el-option v-for="op in opOptions" :key="op.value" :label="op.label" :value="op.value" />
             </el-select>
-            <template v-if="c.op === 'between'">
+            <template v-if="c.field === 'bundle_purchase_region'">
+              <el-select v-model="c.value" placeholder="购买渠道" style="width: 340px">
+                <el-option label="海外套餐购买" value="overseas" />
+                <el-option label="国内套餐购买（含会员）" value="domestic" />
+              </el-select>
+            </template>
+            <template v-else-if="c.op === 'between'">
               <el-input v-model="c.value" placeholder="最小值" style="width: 160px" />
               <span style="margin: 0 6px;">~</span>
               <el-input v-model="c.value2" placeholder="最大值" style="width: 160px" />
@@ -48,8 +54,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="innerVisible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="handleConfirm">保存</el-button>
+      <el-button :disabled="pending" @click="innerVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving || pending" @click="handleConfirm">保存</el-button>
     </template>
   </el-dialog>
 </template>
@@ -59,7 +65,7 @@ import { ref, watch, computed } from 'vue'
 import type { SegmentCreateDTO, SegmentUpdateDTO, SegmentVO } from '@/api/segment'
 import { getUserProfileColumns, type TableColumn } from '@/api/metadata'
 
-const props = defineProps<{ visible: boolean; isEdit: boolean; initial: Partial<SegmentVO> | null }>()
+const props = defineProps<{ visible: boolean; isEdit: boolean; initial: Partial<SegmentVO> | null; pending?: boolean }>()
 const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'submit', payload: { isEdit: boolean; id?: number; create?: SegmentCreateDTO; update?: SegmentUpdateDTO }): void }>()
 
 const innerVisible = ref(false)
@@ -89,12 +95,13 @@ const form = ref<SegmentForm>({
 })
 
 // Field options from metadata
-const fieldOptions = ref<Array<{ label: string; value: string }>>([])
+const purchaseRegionField = { label: '套餐购买渠道', value: 'bundle_purchase_region' }
+const fieldOptions = ref<Array<{ label: string; value: string }>>([purchaseRegionField])
 const loadUserProfileFields = async () => {
   try {
     const res = await getUserProfileColumns()
     const cols = (res.data || []) as TableColumn[]
-    fieldOptions.value = cols.map(c => ({ label: `${c.comment || c.field} ${c.field}`.trim(), value: c.field }))
+    fieldOptions.value = [purchaseRegionField, ...cols.map(c => ({ label: `${c.comment || c.field} ${c.field}`.trim(), value: c.field }))]
   } catch {}
 }
 
@@ -102,6 +109,11 @@ const loadUserProfileFields = async () => {
 type Logic = 'and' | 'or'
  type Condition = { field: string; op: '==' | '>' | '<' | 'between' | 'like'; value?: string; value2?: string }
 const ruleBuilder = ref<{ logic: Logic; conditions: Condition[] }>({ logic: 'and', conditions: [{ field: '', op: '==', value: '' }] })
+const onFieldChange = (condition: Condition) => {
+  condition.op = '=='
+  condition.value = condition.field === 'bundle_purchase_region' ? 'overseas' : ''
+  condition.value2 = undefined
+}
 const addCondition = () => ruleBuilder.value.conditions.push({ field: '', op: '==', value: '' })
 const removeCondition = (idx: number) => ruleBuilder.value.conditions.splice(idx, 1)
 const opOptions = [
@@ -160,7 +172,7 @@ const initRuleBuilder = (expr?: string) => {
 watch(() => props.initial, () => initFromInitial(), { immediate: true })
 
 const handleConfirm = async () => {
-  if (!form.value.name?.trim()) return
+  if (props.pending || saving.value || !form.value.name?.trim()) return
   form.value.ruleExpr = generatedRuleJson.value
   saving.value = true
   try {

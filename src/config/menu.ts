@@ -105,9 +105,8 @@ export const topMenus: TopMenuGroup[] = [
       { key: 'overseas-website', title: '国外网站', icon: 'Monitor', children: [
         { key: 'user-profiles', title: '用户画像', icon: 'Avatar', path: '/marketing/user-profiles' },
         { key: 'segments', title: '用户分群', icon: 'UserFilled', path: '/marketing/segments' },
-        { key: 'promotion-campaigns', title: '营销活动', icon: 'Promotion', path: '/marketing/campaigns' },
+        { key: 'promotion-campaigns', title: '邮件营销', icon: 'Promotion', path: '/marketing/campaigns' },
         { key: 'email-templates', title: '邮件模板', icon: 'MessageBox', path: '/marketing/email-templates' },
-        { key: 'push-records', title: '推送记录', icon: 'Bell', path: '/marketing/push-records' },
         { key: 'email-records', title: '邮件发送历史', icon: 'Message', path: '/email-records' },
         { key: 'ga-short-links', title: '短链配置', icon: 'Link', path: '/ga/short-links' },
         { key: 'ga-click-events', title: '点击事件', icon: 'Aim', path: '/ga/click-events' },
