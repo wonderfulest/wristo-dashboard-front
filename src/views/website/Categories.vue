@@ -2,7 +2,7 @@
   <div class="categories-container">
     <div class="header">
       <div>
-        <p>分类名称与翻译由后端统一维护，供官网和小程序使用；标签独立管理。</p>
+        <p>各端共用一套平铺细分类；名称、排序、封面和数量由后台统一维护。</p>
       </div>
       <div class="header-actions">
         <el-button v-if="activeTab === 'public'" type="primary" @click="handleAddCategory">
@@ -18,7 +18,7 @@
       :closable="false"
       class="system-note"
       title="分类重构规则"
-      description="默认名称用于缺少翻译时回退；中文、英文名称按客户端语言展示。分类没有可用封面时，小程序首页仍按原规则隐藏卡片。"
+      description="默认名称用于缺少翻译时回退；中文、英文名称按客户端语言展示。分类封面优先使用配置图片，否则使用后台返回的代表表盘；全部表盘是独立浏览入口。"
     />
 
     <el-tabs v-model="activeTab" class="category-tabs">
@@ -46,6 +46,7 @@
             <template #default="{ row }">
               <el-switch
                 v-model="row.isActive"
+                :disabled="row.slug === 'whole'"
                 :active-value="1"
                 :inactive-value="0"
                 @change="(val: number) => handleCategoryStatusChange(row, val)"
@@ -156,13 +157,13 @@
           <el-input v-model.trim="categoryForm.nameI18n.en" maxlength="100" placeholder="未填写时显示默认名称" />
         </el-form-item>
         <el-form-item label="Slug" prop="slug">
-          <el-input v-model="categoryForm.slug" placeholder="whole" />
+          <el-input v-model="categoryForm.slug" :disabled="categoryDialogType === 'edit'" placeholder="例如 landscape" />
         </el-form-item>
         <el-form-item label="排序" prop="sort">
           <el-input-number v-model="categoryForm.sort" :min="0" :max="999999" controls-position="right" />
         </el-form-item>
         <el-form-item label="状态">
-          <el-switch v-model="categoryForm.isActive" :active-value="1" :inactive-value="0" active-text="展示" inactive-text="隐藏" />
+          <el-switch :disabled="categoryForm.slug === 'whole'" v-model="categoryForm.isActive" :active-value="1" :inactive-value="0" active-text="展示" inactive-text="隐藏" />
         </el-form-item>
         <el-form-item label="Banner">
           <ImageUpload
@@ -278,19 +279,6 @@ import TagGeneration from '@/components/tags/TagGeneration.vue'
 
 type TabName = 'public' | 'tags' | 'generation'
 
-const publicSeries = [
-  { slug: 'whole', name: 'All Watch Faces', sort: 1000, note: '官网总入口，不作为风格标签。' },
-  { slug: 'digital', name: 'Digital Utility', sort: 990, note: 'Digital、Data-rich、Weather 聚合。' },
-  { slug: 'minimal', name: 'Minimal & Simple', sort: 980, note: 'Simple、Daily、Strokes 聚合。' },
-  { slug: 'analog', name: 'Analog Classic', sort: 970, note: 'Analog 风格；Fenix/Venu 不进主系列。' },
-  { slug: 'neon', name: 'Neon & Cyberpunk', sort: 960, note: 'Neon、Cyberpunk、Halo 聚合。' },
-  { slug: 'nature', name: 'Nature & Landscape', sort: 950, note: 'Landscape、Mountain、Nature 聚合。' },
-  { slug: 'cartoon', name: 'Animals & Cartoon', sort: 940, note: 'Animal、Cartoon、Family、Fun 聚合。' },
-  { slug: 'flower', name: 'Floral & Mandala', sort: 930, note: 'Flower、Mandala、Dots 聚合。' },
-  { slug: 'galaxy', name: 'Galaxy & Fantasy', sort: 920, note: 'Galaxy、Fantasy 聚合。' },
-  { slug: 'pop-retro', name: 'Pop & Retro', sort: 910, note: 'Pop Pulse、Retro、Skull 聚合。' },
-  { slug: 'seasonal', name: 'Seasonal', sort: 900, note: '节日或活动期展示。' },
-]
 
 const visualTagGroups = [
   { value: 'display-type', label: '时间显示' },
@@ -439,7 +427,7 @@ const publicSeriesName = (category: Category) => {
 }
 
 const publicSeriesNote = (slug: string) => {
-  return publicSeries.find((item) => item.slug === slug)?.note || ''
+  return slug === 'whole' ? '全部公开表盘浏览入口，不参与应用分类分配。' : '独立细分类，仅展示直接关联的表盘。'
 }
 
 const tagGroupLabel = (group: string) => tagGroups.find((item) => item.value === group)?.label || group

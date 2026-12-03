@@ -117,5 +117,6 @@ export interface MchUserVO extends UserInfo {
   xUrl?: string | null
   appCount?: number | null
   totalDownloads?: number | null
+  appsVisible?: boolean
   isActive?: number | null
 }

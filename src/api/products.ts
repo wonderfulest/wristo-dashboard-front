@@ -182,7 +182,7 @@ export const deleteProductCategory = (appId: number, categoryId: number): Promis
   return instance.post(`/admin/products/category/${appId}/delete?categoryId=${categoryId}`)
 }
 
-// 根据分类规则维护所有应用：whole 批量加入，其他分类批量清空
+// 从所有应用中清空指定细分类；全部表盘不参与分类分配
 export const manageCategoryForAllProducts = (categoryId: number): Promise<ApiResponse<number>> => {
   return instance.post(`/admin/products/category/all/${categoryId}`)
 }

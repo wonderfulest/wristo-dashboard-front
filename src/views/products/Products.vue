@@ -381,7 +381,7 @@
         </el-form-item>
         <el-form-item v-if="selectedBatchAction.includes('category')" label="分类">
           <el-select v-model="selectedBatchCategoryId" filterable placeholder="请选择分类">
-            <el-option v-for="cat in allCategories" :key="cat.id" :label="cat.name" :value="cat.id" />
+            <el-option v-for="cat in assignableCategories" :key="cat.id" :label="cat.name" :value="cat.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -581,7 +581,7 @@
             value-key="id"
           >
             <el-option
-              v-for="cat in allCategories"
+              v-for="cat in assignableCategories"
               :key="cat.id"
               :label="cat.name"
               :value="cat"
@@ -611,7 +611,7 @@
         <div style="flex: 1;">
           <el-checkbox-group v-model="selectedCategoryIds" style="display: flex; flex-direction: column;">
             <el-checkbox
-              v-for="cat in allCategories"
+              v-for="cat in assignableCategories"
               :key="cat.id"
               :label="cat.id"
               size="large"
@@ -658,7 +658,7 @@
         class="bulk-category-select"
       >
         <el-option
-          v-for="cat in allCategories"
+          v-for="cat in assignableCategories"
           :key="cat.id"
           :label="`${cat.name} (${cat.slug})`"
           :value="cat.id"
@@ -666,9 +666,7 @@
       </el-select>
       <p v-if="selectedBulkCategory" class="bulk-category-hint">
         {{
-          isWholeBulkCategory
-            ? '将 whole 分类加入所有尚未关联的应用。'
-            : `将“${selectedBulkCategory.name}”分类从所有应用中清空，其他分类不受影响。`
+          `将“${selectedBulkCategory.name}”分类从所有应用中清空，其他分类不受影响。`
         }}
       </p>
       <template #footer>
@@ -1004,6 +1002,7 @@ const currentPage = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const allCategories = ref<Category[]>([])
+const assignableCategories = computed(() => allCategories.value.filter(category => category.slug !== 'whole' && category.isActive === 1))
 
 // 表单相关
 const dialogVisible = ref(false)
@@ -1387,7 +1386,7 @@ const fetchCategories = async () => {
 
 // 编辑商品
 const handleEdit = (row: Product) => {
-  form.value = { ...row, paymentMethod: row.payment?.paymentMethod || 'free', lastGoLive: row.lastGoLive || '', price: row.price ?? row.payment?.price ?? 0, storeWeight: row.storeWeight ?? 20, categories: row.categories || [] } as any
+  form.value = { ...row, paymentMethod: row.payment?.paymentMethod || 'free', lastGoLive: row.lastGoLive || '', price: row.price ?? row.payment?.price ?? 0, storeWeight: row.storeWeight ?? 20, categories: (row.categories || []).filter(c => assignableCategories.value.some(option => option.id === c.id)) } as any
   handlePaymentChange()
   dialogVisible.value = true
 }
@@ -1593,17 +1592,14 @@ const bulkCategoryDialogVisible = ref(false)
 const bulkCategorySelection = ref<number | undefined>(undefined)
 const bulkCategorySubmitting = ref(false)
 const selectedBulkCategory = computed(() =>
-  allCategories.value.find(category => category.id === bulkCategorySelection.value)
+  assignableCategories.value.find(category => category.id === bulkCategorySelection.value)
 )
-const isWholeBulkCategory = computed(() => selectedBulkCategory.value?.slug === 'whole')
-const bulkCategoryActionLabel = computed(() =>
-  isWholeBulkCategory.value ? '加入所有应用' : '清空该分类'
-)
+const bulkCategoryActionLabel = computed(() => '清空该分类')
 
 // 分类增删逻辑 - 改为弹窗批量修改
 const handleEditCategories = (row: Product) => {
   productForCategoryEdit.value = row;
-  selectedCategoryIds.value = (row.categories || []).map((c: Category) => c.id);
+  selectedCategoryIds.value = (row.categories || []).filter((c: Category) => assignableCategories.value.some(option => option.id === c.id)).map((c: Category) => c.id);
   categoryDialogVisible.value = true;
 }
 
@@ -1628,9 +1624,7 @@ const handleBulkCategoryManagement = async () => {
   const category = selectedBulkCategory.value
   if (!category) return
 
-  const description = category.slug === 'whole'
-    ? '确认将 whole 分类加入所有应用吗？'
-    : `确认从所有应用中清空“${category.name}”分类吗？其他分类不会改变。`
+  const description = `确认从所有应用中清空“${category.name}”分类吗？其他分类不会改变。`
   try {
     await ElMessageBox.confirm(description, '确认一键管理分类', {
       type: 'warning',

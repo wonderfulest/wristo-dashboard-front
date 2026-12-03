@@ -31,6 +31,18 @@
         </template>
       </TableActionColumn>
 
+      <el-table-column label="应用对外展示" width="150">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row.appsVisible !== false"
+            :loading="appsVisibilityLoadingIds.has(Number(row.id))"
+            :disabled="appsVisibilityLoadingIds.has(Number(row.id))"
+            active-text="展示" inactive-text="隐藏" inline-prompt
+            :aria-label="`${row.username}的应用对外展示`"
+            @change="(value: any) => handleToggleAppsVisible(row, value)"
+          />
+        </template>
+      </el-table-column>
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="username" label="用户名" width="100" />
       <el-table-column prop="remark" label="备注" min-width="260">
@@ -226,7 +238,7 @@ import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { getMerchantById, pageMerchantUsers, setMerchantActive, type MerchantUserPageQueryDTO, updateMerchantById } from '@/api/user'
+import { getMerchantById, pageMerchantUsers, setMerchantAppsVisible, setMerchantActive, type MerchantUserPageQueryDTO, updateMerchantById } from '@/api/user'
 import type { ImageVO } from '@/types/image'
 import type { MchUserVO, UserMchUpdateDTO } from '@/types/user'
 import ImageUpload from '@/components/common/ImageUpload.vue'
@@ -271,6 +283,24 @@ const formatAverageDownloads = (row: MchUserVO) => {
 
   const totalDownloads = Number(row?.totalDownloads) || 0
   return Math.round(totalDownloads / appCount)
+}
+
+const appsVisibilityLoadingIds = ref(new Set<number>())
+
+const handleToggleAppsVisible = async (row: MchUserVO, value: boolean) => {
+  const id = Number(row.id)
+  if (!id || appsVisibilityLoadingIds.value.has(id)) return
+  appsVisibilityLoadingIds.value.add(id)
+  try {
+    const res = await setMerchantAppsVisible(id, value)
+    if (res.code !== 0 || typeof res.data?.appsVisible !== 'boolean') throw new Error(res.msg || '更新失败')
+    row.appsVisible = res.data.appsVisible
+    ElMessage.success(value ? '已恢复该商家的应用对外展示' : '已隐藏该商家的全部应用')
+  } catch {
+    ElMessage.error('更新应用展示状态失败，请重试')
+  } finally {
+    appsVisibilityLoadingIds.value.delete(id)
+  }
 }
 
 const activeLoadingIds = ref(new Set<number>())
