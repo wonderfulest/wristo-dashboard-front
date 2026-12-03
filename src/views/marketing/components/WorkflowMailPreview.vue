@@ -31,7 +31,7 @@
     ></template>
     <el-empty
       v-else-if="!loading && !error"
-      description="选择模板并填写主题与正文后显示预览"
+      description="填写主题与 HTML 正文后显示预览"
     />
   </section>
 </template>
@@ -56,7 +56,6 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const canPreview = () =>
   !!props.workflowId ||
   !!(
-    props.payload.templateId &&
     props.payload.subject?.trim() &&
     props.payload.contentHtml?.trim()
   )
@@ -69,11 +68,10 @@ async function refresh() {
   if (!canPreview()) return
   loading.value = true
   try {
-    const result = unwrap(
-      await (props.workflowId
-        ? previewSavedWorkflow(props.workflowId)
-        : previewWorkflow(JSON.parse(JSON.stringify(props.payload)))),
-    )
+    const payload = JSON.parse(JSON.stringify(props.payload))
+    const result = props.workflowId
+      ? unwrap(await previewSavedWorkflow(props.workflowId))
+      : unwrap(await previewWorkflow(payload))
     if (requests.current(current)) mail.value = result
   } catch (e) {
     if (requests.current(current)) error.value = failure(e)

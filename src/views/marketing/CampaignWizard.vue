@@ -8,7 +8,7 @@
       <span>{{ dirty ? '有未保存修改' : id ? '草稿已保存' : '尚未保存' }}</span
       ><el-button
         :loading="saving"
-        :disabled="locked || loading || busy || templateLoading"
+        :disabled="locked || loading || busy"
         @click="save"
         >保存草稿</el-button
       >
@@ -26,7 +26,7 @@
     <el-form
       v-if="!locked"
       label-position="top"
-      :disabled="saving || busy || loading || templateLoading"
+      :disabled="saving || busy || loading"
       @submit.prevent
     >
       <section v-if="step === 0" class="narrow">
@@ -49,24 +49,7 @@
       <section v-if="step === 1" class="email-layout">
         <div>
           <h2>编辑邮件</h2>
-          <el-form-item label="从模板开始"
-            ><el-select
-              :model-value="form.templateId"
-              filterable
-              clearable
-              :loading="optionsLoading || templateLoading"
-              placeholder="选择模板复制内容"
-              style="width: 100%"
-              @change="chooseTemplate"
-              ><el-option
-                v-for="t in templates"
-                :key="t.id"
-                :value="t.id"
-                :label="t.name" /></el-select
-            ><small
-              >选择模板会替换当前主题与 HTML，原模板不会被修改。</small
-            ></el-form-item
-          ><el-form-item label="邮件主题" required
+          <el-form-item label="邮件主题" required
             ><el-input
               v-model="form.subject"
               maxlength="200"
@@ -74,8 +57,8 @@
           ><el-form-item label="推荐应用"
             ><AppSearchSelect v-model="form.productIds" multiple width="100%"
           /></el-form-item>
-          <p>使用所选模板的原文，不会自动翻译邮件。</p>
-          <el-form-item label="模板变量（JSON 对象）"
+          <p>直接编辑本次活动的邮件内容，发件人为 noreply@wristo.io。</p>
+          <el-form-item label="邮件变量（JSON 对象）"
             ><el-input
               v-model="form.variables"
               type="textarea"
@@ -273,7 +256,7 @@
       ><el-button
         v-if="step < 4"
         type="primary"
-        :disabled="saving || busy || loading || templateLoading"
+        :disabled="saving || busy || loading"
         @click="next"
         >{{ step === 3 ? '检查并确认' : '下一步' }}</el-button
       ><el-button
@@ -335,16 +318,11 @@ import {
   type WorkflowPreflight,
 } from '@/api/marketing-workflow'
 import {
-  fetchEmailTemplatePage,
-  getEmailTemplateById,
-} from '@/api/email-template'
-import {
   createSegment,
   listSegments,
   type SegmentCreateDTO,
   type SegmentVO,
 } from '@/api/segment'
-import type { EmailTemplate } from '@/types/email-template'
 import { validateMail, scheduledInstant } from '@/utils/marketingWorkflow'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import SegmentEditorDialog from './components/SegmentEditorDialog.vue'
@@ -361,11 +339,9 @@ const loading = ref(false),
   locked = ref(false),
   error = ref(''),
   checking = ref(false)
-const templates = ref<EmailTemplate[]>([]),
-  segments = ref<SegmentVO[]>([]),
+const segments = ref<SegmentVO[]>([]),
   optionsLoading = ref(false),
-  optionsError = ref(''),
-  templateLoading = ref(false)
+  optionsError = ref('')
 const segmentEditorVisible = ref(false),
   segmentSaving = ref(false)
 async function saveInlineSegment(payload: { create?: SegmentCreateDTO }) {
@@ -423,7 +399,6 @@ const confirmation = ref<WorkflowPreflight>(),
   savedSnapshot = ref(JSON.stringify(form))
 let checkedSnapshot = '',
   checkVersion = 0,
-  templateVersion = 0,
   leaving = false
 const dirty = computed(() => JSON.stringify(form) !== savedSnapshot.value)
 const steps = ['基本信息', '邮件内容', '目标受众', '发送安排', '确认启动'],
@@ -473,54 +448,11 @@ async function loadOptions() {
   optionsLoading.value = true
   optionsError.value = ''
   try {
-    const [s, t] = await Promise.all([
-      listSegments(),
-      fetchEmailTemplatePage({ pageNum: 1, pageSize: 100 }),
-    ])
-    segments.value = unwrap(s)
-    const first = unwrap(t),
-      all = [...first.list]
-    for (let pageNum = 2; all.length < first.total; pageNum++) {
-      const page = unwrap(
-        await fetchEmailTemplatePage({ pageNum, pageSize: 100 }),
-      )
-      if (!page.list.length) throw new Error('模板列表不完整')
-      all.push(...page.list)
-    }
-    templates.value = all.filter(
-      (t) =>
-        t.isActive === 1 &&
-        !/^(?:zh\/)?(?:campaign-run-|workflow-)/.test(t.templateFileName || ''),
-    )
+    segments.value = unwrap(await listSegments())
   } catch (e) {
     optionsError.value = failure(e)
   } finally {
     optionsLoading.value = false
-  }
-}
-async function chooseTemplate(value?: number) {
-  const version = ++templateVersion
-  if (!value) {
-    form.templateId = null
-    return
-  }
-  try {
-    if (form.contentHtml || form.subject)
-      await ElMessageBox.confirm(
-        '将替换当前邮件主题和 HTML，是否继续？',
-        '应用模板',
-      )
-    templateLoading.value = true
-    const t = unwrap(await getEmailTemplateById(value))
-    if (version !== templateVersion) return
-    form.templateId = value
-    form.subject = t.subject
-    form.contentHtml = t.contentHtml || ''
-    if (!t.contentHtml) ElMessage.warning('此模板没有可编辑的 HTML，请补充内容')
-  } catch (e) {
-    if (e !== 'cancel' && e !== 'close') error.value = failure(e)
-  } finally {
-    if (version === templateVersion) templateLoading.value = false
   }
 }
 async function save(): Promise<boolean> {
@@ -556,7 +488,6 @@ async function save(): Promise<boolean> {
 function validateStep() {
   if (step.value === 0 && !form.name.trim()) throw new Error('请填写活动名称')
   if (step.value === 1) {
-    if (!form.templateId) throw new Error('请选择邮件模板以确定发件人')
     validateMail(form.subject, form.contentHtml, form.variables)
   }
   if (step.value === 2 && !form.segmentId) throw new Error('请选择目标分群')
@@ -575,7 +506,7 @@ async function next() {
     if (step.value === 4) await check()
   } catch (e) {
     error.value =
-      e instanceof SyntaxError ? '模板变量不是有效 JSON' : failure(e)
+      e instanceof SyntaxError ? '邮件变量不是有效 JSON' : failure(e)
   }
 }
 async function check() {

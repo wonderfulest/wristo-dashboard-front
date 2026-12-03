@@ -38,3 +38,13 @@ test('one-time picker preserves exact instant across timezone boundaries', () =>
   assert.equal(scheduledInstant(null), null)
   assert.throws(() => scheduledInstant(new Date('invalid')))
 })
+
+test('campaign editor and preview use activity content without template selection', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const read = path => readFile(new URL(path, import.meta.url), 'utf8')
+  const editor = await read('../src/views/marketing/CampaignWizard.vue')
+  assert.doesNotMatch(editor, /chooseTemplate|fetchEmailTemplatePage|form\.templateId|从模板开始/)
+  const preview = await read('../src/views/marketing/components/WorkflowMailPreview.vue')
+  assert.doesNotMatch(preview, /payload\.templateId|renderDraftPreview/)
+  assert.match(preview, /previewWorkflow\(payload\)/)
+})
