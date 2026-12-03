@@ -3,14 +3,14 @@
     <template #header>
       <div class="card-header">
         <span class="card-title">应用上线审核时间</span>
-        <span class="scope-tag">网站 · 微信小程序</span>
+        <span class="scope-tag">网站 · 小程序 · App</span>
       </div>
     </template>
 
     <div class="review-body">
       <div class="current-box">
         <div class="label">当前审核时间</div>
-        <div class="value" :class="{ mono: reviewTime, 'is-empty': !reviewTime }">{{ reviewTime || '未设置，最新上线仅展示免费应用' }}</div>
+        <div class="value" :class="{ mono: reviewTime, 'is-empty': !reviewTime }">{{ reviewTime || '未设置，最新上线暂不展示应用' }}</div>
         <div class="meta">
           <span>最近修改人：{{ current?.updatedBy || '-' }}</span>
           <span>最近修改时间：{{ current?.updatedAt ? formatDateTime(current!.updatedAt) : '-' }}</span>
@@ -50,7 +50,7 @@
         <el-button @click="setInput = nowString()">设为当前</el-button>
       </div>
     </div>
-    <p class="review-rule">仅控制“最新上线”列表：收费应用的上线时间须早于审核时间，免费应用不受限制。应用详情和下单不受影响。</p>
+    <p class="review-rule">所有用户端统一遵守：应用发布时间不得晚于审核时间，免费和收费应用均受限制；最新上线、搜索、推荐及公开详情均适用。</p>
   </el-card>
 </template>
 
