@@ -24,6 +24,7 @@ test('顶部菜单按业务流程组织', () => {
     'content-production',
     'users-transactions',
     'app-operations',
+    'iwatch',
     'games',
     'utilities',
     'platform-operations',
