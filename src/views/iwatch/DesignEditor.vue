@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import DesignPreview from './DesignPreview.vue'
 import { uploadAsset, type Asset, type Design } from '@/api/iwatch'
 const props = defineProps<{ modelValue: Design; assets: Asset[] }>()
 const emit = defineEmits<{ uploaded: [asset: Asset]; busy: [value: boolean] }>()
@@ -46,6 +47,8 @@ function kindChanged() {
       <el-form-item label="SF Symbol"><el-input v-model="modelValue.symbol" /></el-form-item>
       <el-form-item label="时间颜色"><el-select v-model="modelValue.timeColor"><el-option label="浅色文字" value="light" /><el-option label="深色文字" value="dark" /></el-select></el-form-item>
     </div>
+    <el-divider content-position="left">效果图预览</el-divider>
+    <DesignPreview :design="modelValue" large />
     <el-divider content-position="left">上传与版本</el-divider>
     <p>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>
     <el-form-item label="背景图片">

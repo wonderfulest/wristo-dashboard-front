@@ -49,3 +49,9 @@ export const uploadAsset = (file: File) => {
   const form = new FormData(); form.append('file', file)
   return data<Asset>(client.post(root + '/assets', form))
 }
+
+// Fetch private draft images through the authenticated client, never a public URL.
+export const getAssetPreview = async (id: string, signal?: AbortSignal): Promise<Blob> => {
+  const response = await client.get(`${root}/assets/${encodeURIComponent(id)}`, { responseType: 'blob', signal })
+  return response.data
+}

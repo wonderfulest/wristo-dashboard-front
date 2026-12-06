@@ -10,14 +10,14 @@ function loadClient(env, token = '') {
   const store = { token }
   const axios = {
     create(options) {
-      const request = async (method, path, body) => {
+      const request = async (method, path, body, requestOptions = {}) => {
         const config = intercept({ headers: {} })
-        requests.push({ ...options, method, path, body, ...config })
+        requests.push({ ...options, method, path, body, ...requestOptions, ...config })
         return { data: { code: 0, data: [] } }
       }
       return {
         interceptors: { request: { use(fn) { intercept = fn } } },
-        get: path => request('GET', path),
+        get: (path, options) => request('GET', path, undefined, options),
         put: (path, body) => request('PUT', path, body),
         post: (path, body) => request('POST', path, body),
       }
@@ -48,4 +48,14 @@ test('production defaults all CMS reads to the HTTPS service and current Dashboa
 test('development keeps the local service and explicit service overrides work', () => {
   assert.equal(loadClient({ DEV: true }).api.iwatchBaseURL, 'http://localhost:8092')
   assert.equal(loadClient({ DEV: false, VITE_WRISTO_IWATCH_API_BASE_URL: 'https://custom.example/' }).api.iwatchBaseURL, 'https://custom.example')
+})
+
+test('draft image previews use authenticated binary requests with cancellation', async () => {
+  const { api, requests } = loadClient({ DEV: false }, 'admin-token')
+  const controller = new AbortController()
+  await api.getAssetPreview('asset/id', controller.signal)
+  assert.equal(requests[0].path, '/api/admin/iwatch/v1/assets/asset%2Fid')
+  assert.equal(requests[0].headers.Authorization, 'Bearer admin-token')
+  assert.equal(requests[0].responseType, 'blob')
+  assert.equal(requests[0].signal, controller.signal)
 })

@@ -4,6 +4,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
+import DesignPreview from './DesignPreview.vue'
 import { emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
 const draft = ref<Draft>({ revision: 0, series: [] }), assets = ref<Asset[]>([]), publications = ref<Publication[]>([])
 const baseline = ref(''), ready = ref(false), busy = ref(false), error = ref(''), note = ref(''), query = ref('')
@@ -104,6 +105,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <el-input v-model="query" placeholder="搜索名称或 ID" clearable class="search" />
             <el-table :data="rows" row-key="id" empty-text="这个系列还没有款式">
               <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">移除</el-button></template></TableActionColumn>
+              <el-table-column label="效果图" width="160"><template #default="{ row }"><DesignPreview :design="row" /></template></el-table-column>
               <el-table-column prop="name" label="款式" min-width="150" /><el-table-column prop="kind" label="类型" width="140" />
               <el-table-column label="访问" width="80"><template #default="{ row }">{{ row.cms.accessPolicy === 'pro' ? 'Pro' : '免费' }}</template></el-table-column>
               <el-table-column label="下一次发布" width="130"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : '草稿 / 下架' }}</el-tag></template></el-table-column>
