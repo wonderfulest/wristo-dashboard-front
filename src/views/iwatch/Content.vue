@@ -32,11 +32,25 @@ async function save() {
   catch (e) { fail(e) } finally { busy.value = false }
 }
 async function publish() {
-  if (dirty.value || !ready.value) return
-  if (!await confirm(`发布当前已保存草稿中的 ${selectedCount.value} 款内容？未选中的内容将从当前目录移除。`)) return
+  if (busy.value || !ready.value || editor.value || seriesEditor.value || uploading.value) return
   busy.value = true; error.value = ''
-  try { await publishDraft(draft.value.revision, note.value); await load(); note.value = ''; ElMessage.success('目录已发布，App 下次检查时刷新') }
-  catch (e) { fail(e) } finally { busy.value = false }
+  let stage = 'save'
+  try {
+    if (!selectedCount.value && !await confirm('当前没有纳入发布的款式，继续将清空 App 的在线目录。确认发布空目录？')) return
+    if (dirty.value) {
+      draft.value = await saveDraft(draft.value)
+      baseline.value = JSON.stringify(draft.value)
+    }
+    stage = 'publish'
+    const count = selectedCount.value
+    const publication = await publishDraft(draft.value.revision, note.value)
+    note.value = ''
+    await load()
+    ElMessage.success(`已发布到 App：版本 ${publication.version}，共 ${count} 款。App 回到前台或下拉刷新即可检查更新`)
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e)
+    error.value = stage === 'save' ? `草稿保存失败，尚未发布：${reason}` : `发布未确认成功，已保存草稿保留。请重新加载核对发布记录后重试：${reason}`
+  } finally { busy.value = false }
 }
 async function restore(p: Publication) {
   if (dirty.value) { ElMessage.warning("请先保存草稿，再恢复历史发布"); return }
@@ -94,7 +108,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   <main class="iwatch-content" v-loading="busy">
     <header><div><h1>Apple Watch 内容</h1><p>维护系列与表盘，验收后发布。草稿保存不会更新 App。</p></div><el-button @click="reload">重新加载</el-button></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
-    <el-alert v-if="dirty" title="有未保存的修改，请先保存草稿再发布。" type="warning" :closable="false" class="notice" />
+    <el-alert v-if="dirty" title="有未保存的修改，点击「发布到 App」会自动保存并发布。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">
       <div class="toolbar"><el-button type="primary" :disabled="!dirty" @click="save">保存草稿</el-button><el-button @click="editSeries()">新建系列</el-button><label class="import-label">导入现有目录 JSON<input type="file" accept="application/json,.json" @change="importJSON" /></label><span>草稿版本 {{ draft.revision }} · 待发布 {{ selectedCount }} 款</span></div>
       <div class="workspace">
@@ -114,7 +128,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           </template><el-empty v-else description="选择一个系列开始管理" />
         </section>
       </div>
-      <section class="release"><h2>发布目录</h2><p>只发布状态为「纳入发布」且通过服务端检查的款式。App 会在启动、回到前台或下拉刷新时检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button type="success" :disabled="dirty" @click="publish">发布已保存的目录</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
+      <section class="release"><h2>发布目录</h2><p>只发布状态为「纳入发布」且通过服务端检查的款式。点击发布会自动保存草稿。App 启动、回到前台或下拉刷新时立即检查，停留前台时每 60 秒检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button type="success" :loading="busy" :disabled="busy || !!editor || !!seriesEditor || uploading" @click="publish">发布到 App</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
         <el-table :data="publications" empty-text="还没有发布记录">
           <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table>
       </section>
