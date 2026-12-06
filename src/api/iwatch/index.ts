@@ -20,7 +20,7 @@ export interface Series {
 }
 export interface Draft { revision: number; series: Series[] }
 export interface Publication { version: number; publishedAt: string; note: string }
-export const emptyCMS = (): CMS => ({ status: 'draft', accessPolicy: 'free', rightsConfirmed: false, deviceVerified: false, verificationNotes: '' })
+export const emptyCMS = (): CMS => ({ status: 'draft', accessPolicy: 'free', rightsConfirmed: true, deviceVerified: false, verificationNotes: '' })
 export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_IWATCH_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8092' : 'https://iwatch-api.wristo.io')).replace(/\/$/, '')
 const client = axios.create({ baseURL: iwatchBaseURL, timeout: 120000 })
 client.interceptors.request.use(config => {

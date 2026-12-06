@@ -24,11 +24,42 @@ const rows = computed(() => (current.value?.designs || []).filter(d =>
   (view.value === 'all' || (view.value === 'pending' ? !d.cms.deviceVerified : d.cms.status === 'published'))))
 watch(selected, () => { query.value = ''; view.value = 'all'; kindFilter.value = '' })
 async function openRelease() { showRelease.value = true; await preflight() }
-function fixIssue(issue: CheckIssue) {
+const returnToRelease = ref(false)
+function issueAction(issue: CheckIssue) {
+  if (/Current content version requires device review|Device verification must match package/.test(issue.message)) {
+    return { kind: 'review', label: '去手机验收', message: '当前内容尚未完成有效的设备验收，请在手机验收后记录通过。' }
+  }
+  if (/Rights confirmation required/.test(issue.message)) {
+    return { kind: 'edit', label: '去确认授权', message: '尚未确认素材来源与使用授权。' }
+  }
+  return { kind: 'edit', label: issue.designID ? '去完善款式' : '去编辑系列', message: issue.message }
+}
+async function fixIssue(issue: CheckIssue) {
+  if (busy.value) return
+  const action = issueAction(issue)
+  if (action.kind === 'review' && dirty.value) {
+    busy.value = true; error.value = ''
+    try {
+      draft.value = await saveDraft(draft.value)
+      baseline.value = JSON.stringify(draft.value)
+    } catch (e) { fail(e); return } finally { busy.value = false }
+  }
   const group = draft.value.series.find(s => s.id === issue.seriesID)
   const design = group?.designs.find(d => d.id === issue.designID)
-  if (!group || !design) return
-  selected.value = group.id; showRelease.value = false; editDesign(design)
+  if (!group || (issue.designID && !design)) { ElMessage.warning('对应内容已变化，请重新检查'); return }
+  selected.value = group.id; showRelease.value = false
+  if (action.kind === 'review' && design) {
+    returnToRelease.value = true
+    reviewDesign.value = design
+  } else if (design) editDesign(design)
+  else editSeries(group)
+}
+async function closeReview() {
+  reviewDesign.value = null
+  if (returnToRelease.value) {
+    returnToRelease.value = false
+    await openRelease()
+  }
 }
 const selectedCount = computed(() => draft.value.series.flatMap(s => s.designs).filter(d => d.cms?.status === 'published').length)
 const seriesEditor = ref<Series | null>(null), seriesIndex = ref(-1)
@@ -179,13 +210,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <p>发布范围：全部系列中纳入发布的 {{ selectedCount }} 款。整系列纳入只更新草稿状态，不会自动确认授权或验收。</p>
         <el-alert v-if="checkPassed" title="发布前检查通过。正式发布时仍会校验最新草稿与资源。" type="success" :closable="false" />
         <div v-if="checkIssues.length" role="alert"><p>发现 {{ checkIssues.length }} 个问题，请修正后重新检查（每款显示首个阻塞问题）：</p>
-          <ul><li v-for="(issue, index) in checkIssues" :key="index"><strong>{{ issue.name }}（{{ issue.designID || issue.seriesID || '目录' }}）</strong>：{{ issue.message }} <el-button v-if="issue.designID" link type="primary" @click="fixIssue(issue)">编辑款式</el-button></li></ul>
+          <ul><li v-for="(issue, index) in checkIssues" :key="index"><strong>{{ issue.name }}（{{ issue.designID || issue.seriesID || '目录' }}）</strong>：{{ issueAction(issue).message }} <el-button v-if="issue.designID || issue.seriesID" link type="primary" :disabled="busy" @click="fixIssue(issue)">{{ issueAction(issue).label }} →</el-button></li></ul>
         </div><p>只发布状态为「纳入发布」且通过服务端检查的款式。点击发布会自动保存草稿。App 启动、回到前台或下拉刷新时立即检查，停留前台时每 60 秒检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button :disabled="busy || !!editor || !!seriesEditor || uploading" @click="preflight">发布前检查</el-button><el-button type="success" :loading="busy" :disabled="busy || !checkPassed || !!editor || !!seriesEditor || uploading" @click="publish">发布到 App</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
       </section></el-dialog>
       <el-dialog v-model="showHistory" title="发布记录" width="min(800px, 94vw)"><p>恢复历史内容会生成新版本，不会替换当前编辑草稿。</p>        <el-table :data="publications" empty-text="还没有发布记录">
           <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table></el-dialog>
     </template>
-    <PrivateReviewDialog v-if="reviewDesign" :design="reviewDesign" :revision="draft.revision" @close="reviewDesign = null" @approved="reviewed" />
+    <PrivateReviewDialog v-if="reviewDesign" :design="reviewDesign" :revision="draft.revision" @close="closeReview" @approved="reviewed" />
     <el-dialog :model-value="!!seriesEditor" title="系列资料" width="620px" :close-on-click-modal="false" @close="seriesEditor = null"><el-form v-if="seriesEditor" label-position="top"><el-form-item label="稳定 ID"><el-input v-model="seriesEditor.id" :disabled="seriesIndex >= 0" /></el-form-item><el-form-item label="名称"><el-input v-model="seriesEditor.name" /></el-form-item><el-form-item label="简介"><el-input v-model="seriesEditor.subtitle" /></el-form-item><el-form-item label="系列介绍"><el-input v-model="seriesEditor.story" type="textarea" /></el-form-item><el-form-item label="封面款式"><el-select v-model="seriesEditor.coverDesignID" clearable><el-option v-for="d in seriesEditor.designs" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-form><template #footer><el-button @click="seriesEditor = null">取消</el-button><el-button type="primary" @click="applySeries">应用到草稿</el-button></template></el-dialog>
     <el-dialog :model-value="!!editor" title="款式资料与验收" width="min(1100px, 96vw)" top="4vh" class="design-dialog" :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" @close="editor = null"><DesignEditor v-if="editor" :model-value="editor" :assets="assets" :existing="editorIndex >= 0" @uploaded="assets.push($event)" @busy="uploading = $event" /><template #footer><div class="editor-footer"><small>应用到草稿后仍需保存，不会更新 App。</small><div><el-button :disabled="uploading" @click="editor = null">取消</el-button><el-button type="primary" :disabled="uploading" @click="applyDesign">应用到草稿</el-button></div></div></template></el-dialog>
   </main>
