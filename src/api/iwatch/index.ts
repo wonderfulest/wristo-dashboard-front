@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { useUserStore } from '@/store/user'
 
 export interface Asset { id: string; filename: string; sha256: string; bytes: number; url: string; mimeType: string }
 export interface CMS {
@@ -20,10 +21,10 @@ export interface Series {
 export interface Draft { revision: number; series: Series[] }
 export interface Publication { version: number; publishedAt: string; note: string }
 export const emptyCMS = (): CMS => ({ status: 'draft', accessPolicy: 'free', rightsConfirmed: false, deviceVerified: false, verificationNotes: '' })
-export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_IWATCH_API_BASE_URL || 'http://localhost:8092').replace(/\/$/, '')
+export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_IWATCH_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8092' : 'https://iwatch-api.wristo.io')).replace(/\/$/, '')
 const client = axios.create({ baseURL: iwatchBaseURL, timeout: 120000 })
 client.interceptors.request.use(config => {
-  const token = localStorage.getItem('token')
+  const token = useUserStore().token
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
