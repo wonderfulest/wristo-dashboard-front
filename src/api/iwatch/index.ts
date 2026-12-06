@@ -120,3 +120,5 @@ export interface ReviewTicket { id: string; token: string; contentSHA256: string
 export const createReview = (revision: number, designID: string) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID }))
 export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
 export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))
+
+export const approveReviews = (revision: number, designIDs: string[], notes: string) => data<Draft>(client.post(`${root}/reviews/batch-approve`, { revision, designIDs, notes }))

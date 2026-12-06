@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { readFileSync } from 'node:fs'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 const fixture = () => ({ revision:7,series:[{id:'winter',name:'冬季',designs:[{id:'new',name:'Snow',cms:{deviceVerified:false}},{id:'done',name:'Approved',cms:{deviceVerified:true}}]},{id:'daily',name:'日常',designs:[{id:'changed',name:'Daily',cms:{deviceVerified:false}}]}] })
 function queue(fail=false) {
- const context={ref,computed,onMounted:()=>{},useRouter:()=>({push:()=>{}}),getDraft:async()=>{if(fail)throw Error('offline');return fixture()},listAssets:async()=>[]}
+ const context={ref,computed,watch,ElMessage:{success:()=>{}},approveReviews:async(revision,ids,notes)=>{if(fail)throw Error("Draft changed; reload first");const value=fixture();value.revision=revision+1;for(const series of value.series)for(const design of series.designs)if(ids.includes(design.id))design.cms.deviceVerified=true;return value},onMounted:()=>{},useRouter:()=>({push:()=>{}}),getDraft:async()=>{if(fail)throw Error('offline');return fixture()},listAssets:async()=>[]}
  let code=readFileSync(new URL('../src/views/iwatch/ReviewQueue.vue',import.meta.url),'utf8').split('<script setup lang="ts">')[1].split('</script>')[0].replace(/^import .*\n/gm,'')
- code+='\nglobalThis.queue={load,approved,draft,pending,rows,query,seriesID,reviewing,error,ready,loading};'
+ code+='\nglobalThis.queue={load,approved,draft,pending,rows,query,seriesID,reviewing,error,ready,loading,selected,openBatch,approveBatch,batchOpen,batchNotes,batchBusy,batchError,batchDesigns};'
  vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context)
  return context.queue
 }
@@ -28,4 +28,17 @@ test('load failure is visible and does not show a successful empty queue',async(
 })
 test('refresh cannot replace draft underneath an active review',async()=>{
  const q=queue();q.reviewing.value={id:'active'};await q.load();assert.equal(q.draft.value.revision,0)
+})
+
+test('batch captures selection, requires notes and removes all approved rows',async()=>{
+ const q=queue();await q.load();q.selected.value=q.rows.value;q.openBatch()
+ assert.equal(q.batchDesigns.value.length,2);await q.approveBatch();assert.equal(q.draft.value.revision,7)
+ q.batchNotes.value='Device and OS checked';await q.approveBatch()
+ assert.equal(q.pending.value.length,0);assert.equal(q.draft.value.revision,8);assert.equal(q.batchOpen.value,false);assert.equal(q.selected.value.length,0)
+})
+test('batch prevents refresh and leaves failed approval open for correction',async()=>{
+ const q=queue(true);q.draft.value=fixture();q.selected.value=q.rows.value;q.openBatch()
+ await q.load();assert.equal(q.draft.value.revision,7)
+ q.batchNotes.value='Device checked';await q.approveBatch()
+ assert.match(q.batchError.value,/Draft changed/);assert.equal(q.batchOpen.value,true);assert.equal(q.pending.value.length,2);assert.equal(q.batchBusy.value,false)
 })

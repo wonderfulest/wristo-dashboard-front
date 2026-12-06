@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { revealImageBatch } from './imageBatch'
 import { getAssetPreview, getAssetThumbnail, type Design } from '@/api/iwatch'
 const props = defineProps<{ design: Design; large?: boolean; compact?: boolean; passive?: boolean; assetID?: string }>()
 const source = computed(() => {
@@ -23,12 +24,21 @@ watch([() => source.value?.assetID || source.value?.url, visible], async () => {
   cleanup(); failed.value = false; fullError.value = false; loading.value = false
   const value = source.value, version = generation
   if (!value || !visible.value) return
-  if (!value.assetID) { url.value = value.url || ''; return }
   loading.value = true
+  let preparedURL = '', expired = false
   try {
-    const blob = await getAssetThumbnail(value.assetID)
-    if (version === generation) url.value = URL.createObjectURL(blob)
-  } catch { if (version === generation) failed.value = true }
+    const readyURL = await revealImageBatch(async () => {
+      preparedURL = value.assetID ? URL.createObjectURL(await getAssetThumbnail(value.assetID)) : value.url || ''
+      const image = new Image()
+      image.src = preparedURL
+      try { await image.decode() }
+      catch (error) { if (preparedURL.startsWith('blob:')) URL.revokeObjectURL(preparedURL); preparedURL = ''; throw error }
+      if (expired || version !== generation) { if (preparedURL.startsWith('blob:')) URL.revokeObjectURL(preparedURL); preparedURL = ''; throw new Error('预览已变更') }
+      return preparedURL
+    })
+    if (version === generation) url.value = readyURL
+    else if (readyURL.startsWith('blob:')) URL.revokeObjectURL(readyURL)
+  } catch { expired = true; if (preparedURL.startsWith('blob:')) URL.revokeObjectURL(preparedURL); if (version === generation) failed.value = true }
   finally { if (version === generation) loading.value = false }
 }, { immediate: true })
 async function openFull() {
@@ -49,7 +59,7 @@ onMounted(() => {
   if (!('IntersectionObserver' in window)) { visible.value = true; return }
   observer = new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) { visible.value = true; observer?.disconnect() }
-  }, { rootMargin: '160px' })
+  }, { rootMargin: '0px' })
   if (root.value) observer.observe(root.value)
 })
 onBeforeUnmount(() => { observer?.disconnect(); cleanup() })

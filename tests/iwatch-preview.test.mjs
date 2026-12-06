@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { ref, computed, watch, reactive, nextTick } from 'vue'
-const settle = async () => { await nextTick(); await Promise.resolve(); await nextTick() }
+const settle = async () => { await nextTick(); for (let i = 0; i < 12; i++) await Promise.resolve(); await nextTick() }
 function preview() {
   const props = reactive({ design: { name: 'Face', cms: { previewAssetID: 'one' } } })
   const calls = [], revoked = []
@@ -14,6 +14,7 @@ function preview() {
     onMounted: fn => { mount = fn }, onBeforeUnmount: fn => { unmount = fn },
     IntersectionObserver: Observer, window: { IntersectionObserver: Observer }, AbortController,
     URL: { createObjectURL: () => `blob:${++sequence}`, revokeObjectURL: url => revoked.push(url) },
+    revealImageBatch: load => load(), Image: class { async decode() {} },
     getAssetThumbnail: async id => { calls.push(['thumbnail', id]); return new Blob(['thumb']) },
     getAssetPreview: async id => { calls.push(['original', id]); return new Blob(['original']) },
   }
