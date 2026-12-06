@@ -5,7 +5,7 @@ import { loadImage, IMAGE_WIDTH, IMAGE_HEIGHT } from './imageSizing'
 import DesignPreview from './DesignPreview.vue'
 import AssetPicker from '@/components/common/AssetPicker.vue'
 import { uploadAsset, getAssetPreview, type Asset, type Design } from '@/api/iwatch'
-const props = defineProps<{ modelValue: Design; assets: Asset[]; existing?: boolean }>()
+const props = defineProps<{ modelValue: Design; assets: Asset[]; existing?: boolean; saving?: boolean }>()
 const emit = defineEmits<{ uploaded: [asset: Asset]; busy: [value: boolean] }>()
 const uploading = ref(false), error = ref(''), activeTab = ref('basic')
 const imageAssets = computed(() => props.assets.filter(a => a.mimeType.startsWith('image/')))
@@ -67,7 +67,7 @@ function kindChanged() {
 }
 </script>
 <template>
-  <div class="editor-layout"><aside class="preview-panel"><small>APP 展示预览 · 点击放大</small><DesignPreview :design="modelValue" large /><h3>{{ modelValue.name || '未命名款式' }}</h3><p>{{ modelValue.subtitle || '填写简介后在这里预览' }}</p><el-tag :type="modelValue.cms.accessPolicy === 'pro' ? 'warning' : 'success'">{{ modelValue.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</el-tag><div class="resource-summary"><strong>资源状态</strong><p>{{ modelValue.cms.imageAssetID || modelValue.imageURL ? '✓ 已选择背景图片' : '○ 未选择背景图片' }}</p><p>{{ modelValue.cms.previewAssetID || modelValue.previewURL || modelValue.package?.previewURL ? '✓ 已选择公开预览' : '○ 未选择公开预览' }}</p><p>{{ modelValue.cms.deviceVerified ? '✓ 已记录设备验收' : '○ 待设备验收' }}</p></div><p class="preview-note">预览仅用于核对展示内容<br>实际安装效果需在手表确认</p></aside><el-form class="editor-form" label-position="top" :disabled="uploading"><el-tabs v-model="activeTab"><el-tab-pane label="基本信息" name="basic" /><el-tab-pane label="素材与文件" name="assets" /><el-tab-pane label="验收与发布" name="verification" /></el-tabs>
+  <div class="editor-layout"><aside class="preview-panel"><small>APP 展示预览 · 点击放大</small><DesignPreview :design="modelValue" large /><h3>{{ modelValue.name || '未命名款式' }}</h3><p>{{ modelValue.subtitle || '填写简介后在这里预览' }}</p><el-tag :type="modelValue.cms.accessPolicy === 'pro' ? 'warning' : 'success'">{{ modelValue.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</el-tag><div class="resource-summary"><strong>资源状态</strong><p>{{ modelValue.cms.imageAssetID || modelValue.imageURL ? '✓ 已选择背景图片' : '○ 未选择背景图片' }}</p><p>{{ modelValue.cms.previewAssetID || modelValue.previewURL || modelValue.package?.previewURL ? '✓ 已选择公开预览' : '○ 未选择公开预览' }}</p><p>{{ modelValue.cms.deviceVerified ? '✓ 已记录设备验收' : '○ 待设备验收' }}</p></div><p class="preview-note">预览仅用于核对展示内容<br>实际安装效果需在手表确认</p></aside><el-form class="editor-form" label-position="top" :disabled="uploading || saving"><el-tabs v-model="activeTab"><el-tab-pane label="基本信息" name="basic" /><el-tab-pane label="素材与文件" name="assets" /><el-tab-pane label="验收与发布" name="verification" /></el-tabs>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div v-show="activeTab === 'basic'">
     <div class="two-columns">

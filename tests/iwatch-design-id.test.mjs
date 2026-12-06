@@ -26,7 +26,8 @@ function page() {
   const errors = []
   const ctx = { ref, computed, watch, nextDesignId: groups => allocate(groups, () => 0),
     onMounted() {}, onBeforeUnmount() {}, onBeforeRouteLeave() {},
-    emptyCMS: () => ({}), ElMessage: { error: message => errors.push(message) },
+    emptyCMS: () => ({}), saveDraft: async draft => ({ ...JSON.parse(JSON.stringify(draft)), revision: draft.revision + 1 }),
+    ElMessage: { success() {}, error: message => errors.push(message) },
   }
   const source = readFileSync(new URL('../src/views/iwatch/Content.vue', import.meta.url), 'utf8')
     .split('<script setup lang="ts">')[1].split('</script>')[0].replace(/^import .*\n/gm, '')
@@ -36,10 +37,10 @@ function page() {
   p.selected.value = 'one'
   return { p, errors }
 }
-test('new editor uses global maximum; unapublished additions advance it; edits retain ID', () => {
+test('new editor uses global maximum; unapublished additions advance it; edits retain ID', async () => {
   const { p } = page()
   p.editDesign(); assert.equal(p.editor.value.id, '100301')
-  p.editor.value.name = 'New'; p.applyDesign()
+  p.editor.value.name = 'New'; await p.applyDesign()
   p.editDesign(); assert.equal(p.editor.value.id, '100302')
   p.editDesign(p.draft.value.series[0].designs[0]); assert.equal(p.editor.value.id, '100200')
 })

@@ -18,10 +18,10 @@ function page(options = {}) {
   }
   let source = readFileSync(new URL('../src/views/iwatch/Content.vue', import.meta.url), 'utf8').split('<script setup lang="ts">')[1].split('</script>')[0]
   source = source.replace(/^import .*\n/gm, '')
-  source += '\n globalThis.page = { draft, baseline, ready, busy, dirty, error, note, editor, publish, selected, includeSeries, checkIssues, preflight };'
+  source += '\n globalThis.page = { draft, baseline, ready, busy, dirty, error, note, editor, publish, selected, includeSeries, checkIssues, preflight, editDesign, applyDesign, load };'
   const context = { ...api, ref, computed, watch, Error, JSON, structuredClone,
     onMounted() {}, onBeforeUnmount() {}, onBeforeRouteLeave() {},
-    ElMessage: { success: value => messages.push(value) },
+    ElMessage: { success: value => messages.push(value), error: value => messages.push(value) },
     ElMessageBox: { confirm: async () => { calls.push(['confirm']); if (options.cancel) throw new Error('cancel') } },
   }
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
@@ -92,4 +92,42 @@ test('preflight blockers prevent saving and publishing', async () => {
 test('preflight transport failure prevents publication', async () => {
   const { p, calls } = page({ checkError: true }); await p.publish()
   assert.deepEqual(calls, []); assert.match(p.error.value, /尚未发布/)
+})
+
+function editExisting(p) {
+  p.selected.value = 'series'
+  p.draft.value.series[0].designs[0].name = 'Modular'
+  p.editDesign(p.draft.value.series[0].designs[0])
+  p.editor.value.subtitle = '今天，专注一件事'
+  p.editor.value.story = '模块化布局与日常组件'
+}
+test('saving design persists descriptions across reopening and server reload without publishing', async () => {
+  const { p, calls } = page()
+  editExisting(p)
+  await p.applyDesign()
+  assert.deepEqual(calls, [['save', 3]])
+  assert.equal(p.editor.value, null)
+  assert.equal(p.dirty.value, false)
+  await p.load()
+  p.editDesign(p.draft.value.series[0].designs[0])
+  assert.equal(p.editor.value.subtitle, '今天，专注一件事')
+  assert.equal(p.editor.value.story, '模块化布局与日常组件')
+})
+test('failed design save keeps descriptions open for retry and preserves other edits', async () => {
+  const { p, calls } = page({ saveError: true })
+  editExisting(p)
+  p.draft.value.series[0].story = 'Other pending edit'
+  await p.applyDesign()
+  assert.deepEqual(calls, [['save', 3]])
+  assert.equal(p.editor.value.subtitle, '今天，专注一件事')
+  assert.equal(p.editor.value.story, '模块化布局与日常组件')
+  assert.equal(p.draft.value.series[0].story, 'Other pending edit')
+  assert.match(p.error.value, /save conflict/)
+  assert.equal(p.busy.value, false)
+})
+test('repeated design save clicks submit only once', async () => {
+  const { p, calls } = page()
+  editExisting(p)
+  await Promise.all([p.applyDesign(), p.applyDesign()])
+  assert.deepEqual(calls, [['save', 3]])
 })
