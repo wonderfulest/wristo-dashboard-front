@@ -5,13 +5,15 @@ import { useRouter } from 'vue-router'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import DesignPreview from './DesignPreview.vue'
 import PrivateReviewDialog from './PrivateReviewDialog.vue'
-import { getDraft, listAssets, approveReviews, type Draft, type Design } from '@/api/iwatch'
+import { getDraft, listAssets, approveReviews, type Draft, type Design, type BatchReviewResult } from '@/api/iwatch'
 const router = useRouter()
 const draft = ref<Draft>({ revision: 0, series: [] })
 const loading = ref(false), ready = ref(false), error = ref(''), query = ref(''), seriesID = ref('')
 const reviewing = ref<Design | null>(null), details = ref<Design | null>(null)
 const selected = ref<{ design: Design }[]>([]), batchOpen = ref(false), batchBusy = ref(false)
 const batchDesigns = ref<Design[]>([]), batchRevision = ref(0), batchNotes = ref(''), batchError = ref('')
+const skipFailures = ref(false), batchResult = ref<BatchReviewResult | null>(null)
+const missingPackages = computed(() => batchDesigns.value.filter(design => !design.cms?.packageAssetID))
 const table = ref<{ clearSelection: () => void }>()
 watch([query, seriesID], () => { selected.value = []; table.value?.clearSelection() })
 function selectionChanged(value: { design: Design }[]) { selected.value = value }
@@ -19,15 +21,16 @@ function openBatch() {
   if (!selected.value.length || selected.value.length > 100 || loading.value || reviewing.value || error.value) return
   batchDesigns.value = selected.value.map(row => row.design)
   batchRevision.value = draft.value.revision
-  batchNotes.value = ''; batchError.value = ''; batchOpen.value = true
+  batchNotes.value = ''; batchError.value = ''; skipFailures.value = false; batchResult.value = null; batchOpen.value = true
 }
 async function approveBatch() {
-  if (batchBusy.value || !batchOpen.value || !batchNotes.value.trim()) return
+  if (batchBusy.value || !batchOpen.value || !batchNotes.value.trim() || batchResult.value) return
   batchBusy.value = true; batchError.value = ''
   try {
-    const value = await approveReviews(batchRevision.value, batchDesigns.value.map(design => design.id), batchNotes.value.trim())
-    approved(value); batchOpen.value = false
-    ElMessage.success(`已记录 ${batchDesigns.value.length} 款验收通过，尚未发布到 App`)
+    const value = await approveReviews(batchRevision.value, batchDesigns.value.map(design => design.id), batchNotes.value.trim(), skipFailures.value)
+    approved(value); batchResult.value = value
+    if (!value.failed.length) batchOpen.value = false
+    if (value.approvedDesignIDs.length) ElMessage.success(`已记录 ${value.approvedDesignIDs.length} 款验收通过，尚未发布到 App`)
   } catch (e) { batchError.value = e instanceof Error ? e.message : String(e) }
   finally { batchBusy.value = false }
 }
@@ -63,6 +66,7 @@ onMounted(load)
         <el-table-column label="设计" min-width="260"><template #default="{ row }"><div class="design"><DesignPreview :design="row.design" compact /><div><strong>{{ row.design.name }}</strong><small>{{ row.design.id }}</small></div></div></template></el-table-column>
         <el-table-column prop="seriesName" label="系列" min-width="140" />
         <el-table-column label="类型" min-width="140"><template #default="{ row }">{{ kinds[row.design.kind] || row.design.kind }}</template></el-table-column>
+        <el-table-column label="表盘文件" min-width="160"><template #default="{ row }"><el-tag :type="row.design.cms?.packageAssetID ? 'success' : 'danger'" effect="plain">{{ row.design.cms?.packageAssetID ? '已配置' : '缺少 .watchface 文件' }}</el-tag></template></el-table-column>
         <el-table-column label="状态" width="130"><template #default><el-tag type="warning" effect="plain">待设备验收</el-tag></template></el-table-column>
 
       </el-table>
@@ -73,12 +77,21 @@ onMounted(load)
       <template #footer><el-button @click="details = null">关闭</el-button><el-button type="primary" :disabled="loading || !!error" @click="reviewing = details; details = null">发起手机验收</el-button></template>
     </el-dialog>
     <el-dialog v-model="batchOpen" title="批量验收通过" width="min(620px, 94vw)" :close-on-click-modal="false" :show-close="!batchBusy" :close-on-press-escape="!batchBusy">
-      <p>将记录以下 {{ batchDesigns.length }} 款设计验收通过，通过后移出待验收列表，不会自动发布到 App。</p>
+      <p>将检查以下 {{ batchDesigns.length }} 款设计。只有具备有效 .watchface 文件的设计才能通过验收，通过后移出待验收列表，不会自动发布到 App。</p>
       <div class="batch-designs"><el-tag v-for="design in batchDesigns" :key="design.id">{{ design.name }} · {{ design.id }}</el-tag></div>
+      <el-alert v-if="missingPackages.length && !batchResult" type="warning" :closable="false" show-icon title="以下设计缺少 .watchface 文件，不能验收通过"><p v-for="design in missingPackages" :key="design.id">{{ design.name }} · {{ design.id }}</p></el-alert>
+      <el-checkbox v-model="skipFailures" :disabled="batchBusy || !!batchResult">跳过失败项，只记录符合条件的设计</el-checkbox>
       <p>请确认这些设计已在设备上完成核对，填写适用于全部所选设计的设备型号、系统版本、日期和实际结果。</p>
-      <el-input v-model="batchNotes" type="textarea" :rows="4" maxlength="2000" show-word-limit :disabled="batchBusy" aria-label="批量验收记录" placeholder="设备型号、iOS / watchOS 版本、验收日期、实际结果" />
+      <el-input v-model="batchNotes" type="textarea" :rows="4" maxlength="2000" show-word-limit :disabled="batchBusy || !!batchResult" aria-label="批量验收记录" placeholder="设备型号、iOS / watchOS 版本、验收日期、实际结果" />
       <el-alert v-if="batchError" :title="batchError" type="error" :closable="false" show-icon />
-      <template #footer><el-button :disabled="batchBusy" @click="batchOpen = false">取消</el-button><el-button type="primary" :loading="batchBusy" :disabled="batchBusy || !batchNotes.trim()" @click="approveBatch">确认 {{ batchDesigns.length }} 款验收通过</el-button></template>
+      <template v-if="batchResult">
+        <el-alert :title="`验收完成：通过 ${batchResult.approvedDesignIDs.length} 款，失败 ${batchResult.failed.length} 款`" :type="batchResult.failed.length ? 'warning' : 'success'" :closable="false" />
+        <el-table v-if="batchResult.failed.length" :data="batchResult.failed" max-height="260">
+          <el-table-column prop="designID" label="设计 ID" width="110" /><el-table-column prop="name" label="名称" width="120" /><el-table-column prop="message" label="失败原因" />
+        </el-table>
+        <p v-if="batchResult.failed.length">失败项保留在待验收列表，修正后可重新选择验收。</p>
+      </template>
+      <template #footer><el-button :disabled="batchBusy" @click="batchOpen = false">{{ batchResult ? '关闭' : '取消' }}</el-button><el-button v-if="!batchResult" type="primary" :loading="batchBusy" :disabled="batchBusy || !batchNotes.trim()" @click="approveBatch">确认验收 {{ batchDesigns.length }} 款</el-button></template>
     </el-dialog>
     <PrivateReviewDialog v-if="reviewing" :design="reviewing" :revision="draft.revision" @close="reviewing = null" @approved="approved" />
   </main>

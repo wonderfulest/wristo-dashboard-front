@@ -5,10 +5,10 @@ import ts from 'typescript'
 import { readFileSync } from 'node:fs'
 import { ref, computed, watch } from 'vue'
 const fixture = () => ({ revision:7,series:[{id:'winter',name:'冬季',designs:[{id:'new',name:'Snow',cms:{deviceVerified:false}},{id:'done',name:'Approved',cms:{deviceVerified:true}}]},{id:'daily',name:'日常',designs:[{id:'changed',name:'Daily',cms:{deviceVerified:false}}]}] })
-function queue(fail=false) {
- const context={ref,computed,watch,ElMessage:{success:()=>{}},approveReviews:async(revision,ids,notes)=>{if(fail)throw Error("Draft changed; reload first");const value=fixture();value.revision=revision+1;for(const series of value.series)for(const design of series.designs)if(ids.includes(design.id))design.cms.deviceVerified=true;return value},onMounted:()=>{},useRouter:()=>({push:()=>{}}),getDraft:async()=>{if(fail)throw Error('offline');return fixture()},listAssets:async()=>[]}
+function queue(fail=false,partial=false) {
+ const context={ref,computed,watch,ElMessage:{success:()=>{}},approveReviews:async(revision,ids,notes,skipFailures)=>{if(fail)throw Error("Draft changed; reload first");if(partial)assert.equal(skipFailures,true);const value=fixture();value.revision=revision+1;for(const series of value.series)for(const design of series.designs)if(ids.includes(design.id) && (!partial || design.id==='new'))design.cms.deviceVerified=true;return {...value,approvedDesignIDs:partial?['new']:ids,failed:partial?[{designID:'changed',name:'Daily',message:'缺少 .watchface 文件'}]:[]}},onMounted:()=>{},useRouter:()=>({push:()=>{}}),getDraft:async()=>{if(fail)throw Error('offline');return fixture()},listAssets:async()=>[]}
  let code=readFileSync(new URL('../src/views/iwatch/ReviewQueue.vue',import.meta.url),'utf8').split('<script setup lang="ts">')[1].split('</script>')[0].replace(/^import .*\n/gm,'')
- code+='\nglobalThis.queue={load,approved,draft,pending,rows,query,seriesID,reviewing,error,ready,loading,selected,openBatch,approveBatch,batchOpen,batchNotes,batchBusy,batchError,batchDesigns};'
+ code+='\nglobalThis.queue={load,approved,draft,pending,rows,query,seriesID,reviewing,error,ready,loading,selected,openBatch,approveBatch,batchOpen,batchNotes,batchBusy,batchError,batchDesigns,skipFailures,batchResult,missingPackages};'
  vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context)
  return context.queue
 }
@@ -41,4 +41,14 @@ test('batch prevents refresh and leaves failed approval open for correction',asy
  await q.load();assert.equal(q.draft.value.revision,7)
  q.batchNotes.value='Device checked';await q.approveBatch()
  assert.match(q.batchError.value,/Draft changed/);assert.equal(q.batchOpen.value,true);assert.equal(q.pending.value.length,2);assert.equal(q.batchBusy.value,false)
+})
+
+test('partial approval retains failed rows, result reasons and prevents duplicate submission',async()=>{
+ const q=queue(false,true);await q.load();q.selected.value=q.rows.value;q.openBatch()
+ assert.equal(q.missingPackages.value.length,2)
+ q.skipFailures.value=true;q.batchNotes.value='Device checked';await q.approveBatch()
+ assert.equal(q.pending.value.length,1);assert.equal(q.pending.value[0].design.id,'changed')
+ assert.equal(q.batchOpen.value,true);assert.match(q.batchResult.value.failed[0].message,/watchface/)
+ assert.equal(q.batchResult.value.approvedDesignIDs.length,1)
+ await q.approveBatch();assert.equal(q.draft.value.revision,8)
 })

@@ -121,7 +121,8 @@ export const createReview = (revision: number, designID: string) => data<ReviewT
 export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
 export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))
 
-export const approveReviews = (revision: number, designIDs: string[], notes: string) => data<Draft>(client.post(`${root}/reviews/batch-approve`, { revision, designIDs, notes }))
+export interface BatchReviewResult extends Draft { approvedDesignIDs: string[]; failed: { designID: string; name: string; message: string }[] }
+export const approveReviews = (revision: number, designIDs: string[], notes: string, skipFailures = false) => data<BatchReviewResult>(client.post(`${root}/reviews/batch-approve`, { revision, designIDs, notes, skipFailures }))
 
 export interface WatchfaceDependency { position: string; name: string; bundleID: string; itemID: string; system: boolean }
 export interface WatchfaceInspection { baseFace: string; color: string; previewBase64: string; dependencies: WatchfaceDependency[] }
