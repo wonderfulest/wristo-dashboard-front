@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PrivateReviewDialog from './PrivateReviewDialog.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { computed, watch, onMounted, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
@@ -6,6 +7,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
 import DesignPreview from './DesignPreview.vue'
 import { checkDraft, type CheckIssue, emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
+const reviewDesign = ref<Design | null>(null)
+function reviewed(value: Draft) { draft.value = value; baseline.value = JSON.stringify(value) }
 const draft = ref<Draft>({ revision: 0, series: [] }), assets = ref<Asset[]>([]), publications = ref<Publication[]>([])
 const baseline = ref(''), ready = ref(false), busy = ref(false), error = ref(''), note = ref(''), query = ref('')
 const dirty = computed(() => ready.value && JSON.stringify(draft.value) !== baseline.value)
@@ -144,7 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   <main class="iwatch-content" v-loading="busy">
     <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
-    <el-alert v-if="dirty" title="有未保存的修改。保存草稿不会更新 App；发布时会保存并更新 App 内容。" type="warning" :closable="false" class="notice" />
+    <el-alert v-if="dirty" title="有未保存的修改。请先保存再生成手机验收链接；保存不会更新 App。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">
       <div class="draft-summary"><span>草稿版本 {{ draft.revision }} · {{ dirty ? '有未保存修改' : '已保存' }}</span><span>下次发布范围：全部系列 · {{ selectedCount }} 款</span></div>
       <div class="workspace">
@@ -159,11 +162,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <el-tabs v-model="view"><el-tab-pane :label="`全部款式 ${current.designs.length}`" name="all" /><el-tab-pane :label="`待验收 ${pendingCount}`" name="pending" /><el-tab-pane :label="`纳入下次发布 ${includedCount}`" name="included" /></el-tabs>
             <div class="filter-bar"><el-input v-model="query" placeholder="搜索款式名称或 ID" clearable /><el-select v-model="kindFilter" placeholder="全部内容类型" clearable><el-option v-for="(label, value) in kindLabels" :key="value" :label="label" :value="value" /></el-select><el-button :disabled="busy || !current.designs.length" @click="includeSeries">整系列纳入发布</el-button></div>
             <el-table :data="rows" row-key="id" :empty-text="current.designs.length ? '没有符合条件的款式，请调整筛选' : '这个系列还没有款式'">
+              <TableActionColumn><template #default="{ row }"><el-button link type="primary" :disabled="dirty || busy" @click="reviewDesign = row">手机验收</el-button><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">从草稿移除</el-button></template></TableActionColumn>
               <el-table-column label="款式" min-width="260"><template #default="{ row }"><div class="design-cell"><DesignPreview :design="row" compact /><div><strong>{{ row.name }}</strong><small>{{ row.id }}</small></div></div></template></el-table-column>
               <el-table-column label="类型 / 权限" min-width="140"><template #default="{ row }"><div>{{ kindLabels[row.kind] || row.kind }}</div><small>{{ row.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</small></template></el-table-column>
               <el-table-column label="验收" width="120"><template #default="{ row }"><el-tag :type="row.cms.deviceVerified ? 'success' : 'warning'" effect="light">{{ row.cms.deviceVerified ? '已记录验收' : '待设备验收' }}</el-tag></template></el-table-column>
               <el-table-column label="下次发布" width="120"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : '草稿 / 移除' }}</el-tag></template></el-table-column>
-              <el-table-column label="操作" width="120" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-dropdown trigger="click"><el-button link aria-label="更多款式操作">•••</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="removeDesign(row)">从草稿移除</el-dropdown-item></el-dropdown-menu></template></el-dropdown></template></el-table-column>
+
             </el-table>
             <div class="list-footer"><small>共 {{ rows.length }} 款 · 按目录顺序展示</small><div><small>系列排序</small><el-button text :disabled="selected === draft.series[0]?.id" @click="moveSeries(-1)">上移</el-button><el-button text :disabled="selected === draft.series[draft.series.length - 1]?.id" @click="moveSeries(1)">下移</el-button></div></div>
           </template><el-empty v-else description="选择一个系列开始管理" />
@@ -181,6 +185,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       <el-dialog v-model="showHistory" title="发布记录" width="min(800px, 94vw)"><p>恢复历史内容会生成新版本，不会替换当前编辑草稿。</p>        <el-table :data="publications" empty-text="还没有发布记录">
           <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table></el-dialog>
     </template>
+    <PrivateReviewDialog v-if="reviewDesign" :design="reviewDesign" :revision="draft.revision" @close="reviewDesign = null" @approved="reviewed" />
     <el-dialog :model-value="!!seriesEditor" title="系列资料" width="620px" :close-on-click-modal="false" @close="seriesEditor = null"><el-form v-if="seriesEditor" label-position="top"><el-form-item label="稳定 ID"><el-input v-model="seriesEditor.id" :disabled="seriesIndex >= 0" /></el-form-item><el-form-item label="名称"><el-input v-model="seriesEditor.name" /></el-form-item><el-form-item label="简介"><el-input v-model="seriesEditor.subtitle" /></el-form-item><el-form-item label="系列介绍"><el-input v-model="seriesEditor.story" type="textarea" /></el-form-item><el-form-item label="封面款式"><el-select v-model="seriesEditor.coverDesignID" clearable><el-option v-for="d in seriesEditor.designs" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-form><template #footer><el-button @click="seriesEditor = null">取消</el-button><el-button type="primary" @click="applySeries">应用到草稿</el-button></template></el-dialog>
     <el-dialog :model-value="!!editor" title="款式资料与验收" width="min(1100px, 96vw)" top="4vh" class="design-dialog" :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" @close="editor = null"><DesignEditor v-if="editor" :model-value="editor" :assets="assets" :existing="editorIndex >= 0" @uploaded="assets.push($event)" @busy="uploading = $event" /><template #footer><div class="editor-footer"><small>应用到草稿后仍需保存，不会更新 App。</small><div><el-button :disabled="uploading" @click="editor = null">取消</el-button><el-button type="primary" :disabled="uploading" @click="applyDesign">应用到草稿</el-button></div></div></template></el-dialog>
   </main>

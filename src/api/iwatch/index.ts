@@ -4,7 +4,7 @@ import { useUserStore } from '@/store/user'
 export interface Asset { id: string; filename: string; sha256: string; bytes: number; url: string; mimeType: string }
 export interface CMS {
   status: 'draft' | 'published'; accessPolicy: 'free' | 'pro'; rightsConfirmed: boolean
-  deviceVerified: boolean; verificationNotes: string; verifiedPackageSHA256?: string
+  reviewRequired?: boolean; verifiedContentSHA256?: string; deviceVerified: boolean; verificationNotes: string; verifiedPackageSHA256?: string
   imageAssetID?: string; packageAssetID?: string; previewAssetID?: string
 }
 export interface Design {
@@ -115,3 +115,8 @@ export async function getAssetThumbnail(id: string): Promise<Blob> {
   pendingThumbnails.set(id, request)
   return request
 }
+
+export interface ReviewTicket { id: string; token: string; contentSHA256: string; revision: number; expiresAt: string }
+export const createReview = (revision: number, designID: string) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID }))
+export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
+export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))

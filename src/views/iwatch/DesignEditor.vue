@@ -7,9 +7,6 @@ const emit = defineEmits<{ uploaded: [asset: Asset]; busy: [value: boolean] }>()
 const uploading = ref(false), error = ref(''), activeTab = ref('basic')
 const assetName = (id?: string) => props.assets.find(a => a.id === id)?.filename || '未选择素材'
 const packageAsset = computed(() => props.assets.find(a => a.id === props.modelValue.cms.packageAssetID))
-function verificationChanged(value: unknown) {
-  props.modelValue.cms.verifiedPackageSHA256 = value === true ? packageAsset.value?.sha256 : undefined
-}
 async function upload(event: Event, field: 'imageAssetID' | 'packageAssetID' | 'previewAssetID') {
   const input = event.target as HTMLInputElement, file = input.files?.[0]
   if (!file) return
@@ -74,8 +71,8 @@ function kindChanged() {
     </template>
     </div><div v-show="activeTab === 'verification'"><h3>验收与发布</h3><p>请基于当前文件版本记录实际验收结果。更换表盘包后须重新验收。</p>
     <el-checkbox v-model="modelValue.cms.rightsConfirmed">已确认素材可商用及分发</el-checkbox>
-    <el-checkbox v-model="modelValue.cms.deviceVerified" @change="verificationChanged">已完成系统添加与手表显示验收</el-checkbox>
-    <el-form-item label="验收说明（设备型号、系统版本、测试日期与结果）"><el-input v-model="modelValue.cms.verificationNotes" type="textarea" :rows="3" /></el-form-item>
+    <el-tag :type="modelValue.cms.deviceVerified ? 'success' : 'warning'">{{ modelValue.cms.deviceVerified ? '已记录设备验收' : '待设备验收' }}</el-tag><p>请保存草稿后，从列表「手机验收」生成链接，完成真机检查并记录验收通过。修改内容后需重新验收。</p>
+    <el-form-item label="验收说明（设备型号、系统版本、测试日期与结果）"><el-input v-model="modelValue.cms.verificationNotes" readonly type="textarea" :rows="3" /></el-form-item>
     <el-form-item label="下一次发布的状态"><el-select v-model="modelValue.cms.status"><el-option label="草稿 / 从下次目录移除" value="draft" /><el-option label="纳入下一次发布" value="published" /></el-select></el-form-item>
     <p>纳入下一次发布不代表已经上线；发布整份目录后才会更新 App。</p></div>
   </el-form></div>

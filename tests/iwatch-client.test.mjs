@@ -110,3 +110,18 @@ test('expired direct URLs refresh once through authenticated link endpoint', asy
   assert.equal(requests[1].path, '/api/admin/iwatch/v1/assets/image/link')
   assert.equal(requests[1].headers.Authorization, 'Bearer admin')
 })
+
+
+test('private review management uses admin auth and binds approval to the current revision', async () => {
+  const { api, requests } = loadClient({ DEV: true }, 'admin-token')
+  await api.createReview(12, 'draft-design')
+  await api.approveReview('review-id', 13, 'Series 9 verified')
+  await api.revokeReview('review-id')
+  assert.equal(requests[0].path, '/api/admin/iwatch/v1/reviews')
+  assert.equal(requests[0].body.revision, 12)
+  assert.equal(requests[0].body.designID, 'draft-design')
+  assert.equal(requests[1].path, '/api/admin/iwatch/v1/reviews/review-id/approve')
+  assert.equal(requests[1].body.revision, 13)
+  assert.equal(requests[2].path, '/api/admin/iwatch/v1/reviews/review-id/revoke')
+  for (const request of requests) assert.equal(request.headers.Authorization, 'Bearer admin-token')
+})
