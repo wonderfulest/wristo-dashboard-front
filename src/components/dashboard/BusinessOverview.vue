@@ -7,7 +7,7 @@
     <span class="period">统计周期：{{ filter.startDate }} 至 {{ filter.endDate }}</span>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <span v-if="overview?.ready" class="period update-status">
-      更新于 {{ overview.updatedAt || '暂无更新时间' }} · {{ overview.lagSeconds != null && overview.lagSeconds > 60 ? '数据更新延迟' : '后台通常在一分钟内更新' }}
+      更新于 {{ overview.updatedAt || '暂无更新时间' }} · {{ overview.lagSeconds != null && overview.lagSeconds > 7200 ? '数据更新延迟' : '后台约每小时更新' }}
     </span>
     <el-alert v-if="!loading && !error && overview && !overview.ready" title="经营统计正在准备中，请稍后刷新" type="info" :closable="false" show-icon />
     <div class="metric-grid">

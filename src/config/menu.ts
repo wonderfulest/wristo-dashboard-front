@@ -97,6 +97,7 @@ export const topMenus: TopMenuGroup[] = [
         { key: 'wechat-watchface-push', title: '微信新作品推送', icon: 'ChatDotRound', path: '/marketing/wechat-watchface-push' },
       ] },
       { key: 'ios-operations', title: 'iOS', icon: 'Bell', children: [
+        { key: 'iwatch-content', title: 'Apple Watch 内容', icon: 'Watch', path: '/iwatch/content' },
         { key: 'ios-home-recommendations', title: '首页 Banner', icon: 'Picture', path: '/website/ios-home-recommendations' },
         { key: 'ios-watchface-push', title: 'iOS 每日精选推送', icon: 'Bell', path: '/marketing/ios-watchface-push' },
         { key: 'looks-reviews', title: 'Looks 内容审核', icon: 'DocumentChecked', path: '/looks/reviews' },

@@ -29,7 +29,7 @@ test('overview uses only preaggregated endpoint and keeps exact funnel separate'
   assert.doesNotMatch(source, /getSales|getFunnel/)
   assert.match(api, /instance.post\('\/admin\/purchases\/funnel', dto\)/)
   assert.match(source, /metrics\?\.\[item.key\] \?\? null/)
-  assert.match(source, /overview.lagSeconds > 60/)
+  assert.match(source, /overview.lagSeconds > 7200/)
 })
 
 test('loading and preparing never emit or display fabricated zero metrics', async () => {
