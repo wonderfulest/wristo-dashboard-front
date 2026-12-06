@@ -12,6 +12,7 @@
       <p>当前保存状态：{{ savedStatus }}。下方修改保存后对新请求生效，正在执行的请求不受影响。</p>
       <p v-if="!state.managed">环境变量 Key：{{ state.environmentConfigured ? '已配置' : '未配置' }}。切换到后台管理后才会使用下方选择的 Key。</p>
       <el-table :data="state.keys">
+        <TableActionColumn><template #default="{ row }"><el-button link type="danger" :disabled="saving" @click="remove(row.id)">删除</el-button></template></TableActionColumn>
         <el-table-column label="账号 / 备注" min-width="190"><template #default="{ row }"><el-input v-model="row.label" maxlength="150" :disabled="saving" placeholder="邮箱或用途备注" /></template></el-table-column>
         <el-table-column label="API Key" min-width="260"><template #default="{ row }"><el-input v-model="row.key" type="password" autocomplete="new-password" :disabled="saving || !state.encryptionReady" :placeholder="row.maskedKey ? `${row.maskedKey}（留空保留）` : '输入 API Key'" /></template></el-table-column>
         <el-table-column label="启用" width="90"><template #default="{ row }"><el-switch v-model="row.enabled" :disabled="saving" @change="disable(row)" /></template></el-table-column>
@@ -19,13 +20,13 @@
           <el-button v-if="state.selectedId !== row.id" link type="primary" :disabled="saving || !row.enabled" @click="state.selectedId = row.id">设为当前 Key</el-button>
           <el-button v-else link :disabled="saving" @click="state.selectedId = null">已选择 · 取消</el-button>
         </template></el-table-column>
-        <el-table-column label="操作" width="80"><template #default="{ row }"><el-button link type="danger" :disabled="saving" @click="remove(row.id)">删除</el-button></template></el-table-column>
       </el-table>
       <p>启用只表示可供选择；只有当前选择的 Key 生效。后台管理模式未选择 Key 时，OpenAI 调用暂停，不会自动使用环境变量 Key。保存不会调用付费接口或验证模型权限。</p>
     </template>
   </el-card>
 </template>
 <script setup lang="ts">
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getOpenAiKeys, saveOpenAiKeys, type OpenAiKeysView, type OpenAiKeyItem } from '@/api/studioAi'

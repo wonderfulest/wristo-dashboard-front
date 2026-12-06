@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -102,17 +103,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <div class="toolbar"><h2>{{ current.name }}</h2><el-button @click="editSeries(current)">编辑系列</el-button><el-button @click="moveSeries(-1)">上移</el-button><el-button @click="moveSeries(1)">下移</el-button><el-button type="primary" @click="editDesign()">新建款式</el-button></div>
             <el-input v-model="query" placeholder="搜索名称或 ID" clearable class="search" />
             <el-table :data="rows" row-key="id" empty-text="这个系列还没有款式">
+              <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">移除</el-button></template></TableActionColumn>
               <el-table-column prop="name" label="款式" min-width="150" /><el-table-column prop="kind" label="类型" width="140" />
               <el-table-column label="访问" width="80"><template #default="{ row }">{{ row.cms.accessPolicy === 'pro' ? 'Pro' : '免费' }}</template></el-table-column>
               <el-table-column label="下一次发布" width="130"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : '草稿 / 下架' }}</el-tag></template></el-table-column>
               <el-table-column label="验收" width="130"><template #default="{ row }">{{ row.cms.deviceVerified ? '已记录验收' : '待验收' }}</template></el-table-column>
-              <el-table-column label="操作" width="140"><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">移除</el-button></template></el-table-column>
             </el-table>
           </template><el-empty v-else description="选择一个系列开始管理" />
         </section>
       </div>
       <section class="release"><h2>发布目录</h2><p>只发布状态为「纳入发布」且通过服务端检查的款式。App 会在启动、回到前台或下拉刷新时检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button type="success" :disabled="dirty" @click="publish">发布已保存的目录</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
-        <el-table :data="publications" empty-text="还没有发布记录"><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /><el-table-column label="操作" width="160"><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></el-table-column></el-table>
+        <el-table :data="publications" empty-text="还没有发布记录">
+          <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table>
       </section>
     </template>
     <el-dialog :model-value="!!seriesEditor" title="系列资料" width="620px" :close-on-click-modal="false" @close="seriesEditor = null"><el-form v-if="seriesEditor" label-position="top"><el-form-item label="稳定 ID"><el-input v-model="seriesEditor.id" :disabled="seriesIndex >= 0" /></el-form-item><el-form-item label="名称"><el-input v-model="seriesEditor.name" /></el-form-item><el-form-item label="简介"><el-input v-model="seriesEditor.subtitle" /></el-form-item><el-form-item label="系列介绍"><el-input v-model="seriesEditor.story" type="textarea" /></el-form-item><el-form-item label="封面款式"><el-select v-model="seriesEditor.coverDesignID" clearable><el-option v-for="d in seriesEditor.designs" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-form><template #footer><el-button @click="seriesEditor = null">取消</el-button><el-button type="primary" @click="applySeries">应用到草稿</el-button></template></el-dialog>

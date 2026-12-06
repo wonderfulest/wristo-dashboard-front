@@ -29,9 +29,10 @@
       <el-button :disabled="busy" @click="load">刷新</el-button>
     </div>
     <el-table :data="items" empty-text="暂无申请">
-      <el-table-column label="操作" width="170"><template #default="{ row }">
+      <TableActionColumn><template #default="{ row }">
         <el-button :disabled="busy" @click="open(row)">查看凭证 / 审核</el-button>
-      </template></el-table-column>
+      </template></TableActionColumn>
+
       <el-table-column prop="userId" label="账号 ID" width="110" />
       <el-table-column label="任务" width="110"><template #default="{ row }">{{ row.taskName || row.kind }}</template></el-table-column>
       <el-table-column prop="points" label="积分" width="90" />
@@ -64,6 +65,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getManualTaskConfig, createManualTaskConfig, saveManualTaskConfig, getManualTasks, reviewManualTask, getManualTaskEvidence, type ManualTaskConfig, type ManualSubmission } from '@/api/manualPointsTasks'

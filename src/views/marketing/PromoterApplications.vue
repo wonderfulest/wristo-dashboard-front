@@ -9,6 +9,12 @@
       加载申请失败 <el-button link @click="load">重试</el-button>
     </el-alert>
     <el-table v-else v-loading="loading" :data="records" empty-text="暂无申请">
+      <TableActionColumn v-if="status === 'pending'">
+        <template #default="{ row }">
+          <el-button type="primary" link @click="openReview(row, true)">通过</el-button>
+          <el-button type="danger" link @click="openReview(row, false)">驳回</el-button>
+        </template>
+      </TableActionColumn>
       <el-table-column prop="id" label="申请编号" width="110" />
       <el-table-column prop="userId" label="用户 ID" width="110" />
       <el-table-column prop="email" label="邮箱" min-width="200" />
@@ -18,12 +24,6 @@
       </el-table-column>
       <el-table-column prop="applicationReason" label="申请理由" min-width="200" />
       <el-table-column prop="reason" label="审核说明" min-width="160" />
-      <el-table-column v-if="status === 'pending'" label="操作" width="150">
-        <template #default="{ row }">
-          <el-button type="primary" link @click="openReview(row, true)">通过</el-button>
-          <el-button type="danger" link @click="openReview(row, false)">驳回</el-button>
-        </template>
-      </el-table-column>
     </el-table>
     <el-pagination
       v-if="!failed" v-model:current-page="page" :page-size="pageSize" :total="total"
@@ -45,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import MembershipSimulation from './MembershipSimulation.vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
