@@ -41,17 +41,77 @@ async function data<T>(operation: Promise<{ data: { code: number; data: T; messa
 const root = '/api/admin/iwatch/v1'
 export const getDraft = () => data<Draft>(client.get(root + '/draft'))
 export const saveDraft = (draft: Draft) => data<Draft>(client.put(root + '/draft', draft))
-export const listAssets = () => data<Asset[]>(client.get(root + '/assets'))
+const assetLinks = new Map<string, string>()
+let assetLinkToken = ''
+function ensureLinkSession() {
+  const token = useUserStore().token || ''
+  if (assetLinkToken !== token) { assetLinks.clear(); assetLinkToken = token }
+  return token
+}
+export const listAssets = async () => {
+  const token = ensureLinkSession()
+  const assets = await data<Asset[]>(client.get(root + '/assets'))
+  if (token === ensureLinkSession()) for (const asset of assets) assetLinks.set(asset.id, asset.url)
+  return assets
+}
 export const listPublications = () => data<Publication[]>(client.get(root + '/publications'))
 export const publishDraft = (revision: number, note: string) => data<Publication>(client.post(root + '/publish', { revision, note }))
 export const restorePublication = (version: number) => data<Publication>(client.post(`${root}/publications/${version}/restore`))
-export const uploadAsset = (file: File) => {
+export const uploadAsset = async (file: File) => {
+  const token = ensureLinkSession()
   const form = new FormData(); form.append('file', file)
-  return data<Asset>(client.post(root + '/assets', form))
+  const asset = await data<Asset>(client.post(root + '/assets', form))
+  if (token === ensureLinkSession()) assetLinks.set(asset.id, asset.url)
+  return asset
 }
 
-// Fetch private draft images through the authenticated client, never a public URL.
-export const getAssetPreview = async (id: string, signal?: AbortSignal): Promise<Blob> => {
-  const response = await client.get(`${root}/assets/${encodeURIComponent(id)}`, { responseType: 'blob', signal })
-  return response.data
+// Use list-provided URLs directly. Never attach the Dashboard bearer to CDN/S3 requests.
+async function assetBlob(id: string, signal?: AbortSignal, thumbnail = false): Promise<Blob> {
+  const token = ensureLinkSession()
+  let url = assetLinks.get(id)
+  if (!url || !url.startsWith('https://')) {
+    const response = await client.get(`${root}/assets/${encodeURIComponent(id)}${thumbnail ? '/thumbnail' : ''}`, { responseType: 'blob', signal })
+    return response.data
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+    if (response.ok) return response.blob()
+    if (attempt || ![401, 403].includes(response.status)) throw new Error('资源加载失败')
+    const link = await data<{ url: string }>(client.get(`${root}/assets/${encodeURIComponent(id)}/link`, { signal }))
+    if (token !== ensureLinkSession()) throw new Error('登录状态已变更')
+    if (!link.url.startsWith('https://')) throw new Error('无效资源地址')
+    url = link.url; assetLinks.set(id, url)
+  }
+  throw new Error('资源加载失败')
+}
+export const getAssetPreview = (id: string, signal?: AbortSignal): Promise<Blob> => assetBlob(id, signal)
+
+export interface CheckIssue { seriesID: string; designID: string; name: string; message: string }
+export const checkDraft = (draft: Draft) => data<CheckIssue[]>(client.post(root + '/preflight', draft))
+
+// Session-only bounded thumbnail cache; never persist private images or credentials.
+const thumbnails = new Map<string, Blob>()
+const pendingThumbnails = new Map<string, Promise<Blob>>()
+let thumbnailToken = '', thumbnailBytes = 0
+export async function getAssetThumbnail(id: string): Promise<Blob> {
+  const token = useUserStore().token || ''
+  if (thumbnailToken !== token) {
+    thumbnails.clear(); pendingThumbnails.clear(); thumbnailBytes = 0; thumbnailToken = token
+  }
+  const cached = thumbnails.get(id)
+  if (cached) { thumbnails.delete(id); thumbnails.set(id, cached); return cached }
+  const pending = pendingThumbnails.get(id)
+  if (pending) return pending
+  const request = assetBlob(id, undefined, true).then(blob => {
+    if (thumbnailToken === token && blob.size <= 16 * 1024 * 1024) {
+      while (thumbnails.size && thumbnailBytes + blob.size > 16 * 1024 * 1024) {
+        const key = thumbnails.keys().next().value!
+        thumbnailBytes -= thumbnails.get(key)!.size; thumbnails.delete(key)
+      }
+      thumbnails.set(id, blob); thumbnailBytes += blob.size
+    }
+    return blob
+  }).finally(() => { if (pendingThumbnails.get(id) === request) pendingThumbnails.delete(id) })
+  pendingThumbnails.set(id, request)
+  return request
 }

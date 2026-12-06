@@ -1,20 +1,53 @@
 <script setup lang="ts">
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, watch, onMounted, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
 import DesignPreview from './DesignPreview.vue'
-import { emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
+import { checkDraft, type CheckIssue, emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
 const draft = ref<Draft>({ revision: 0, series: [] }), assets = ref<Asset[]>([]), publications = ref<Publication[]>([])
 const baseline = ref(''), ready = ref(false), busy = ref(false), error = ref(''), note = ref(''), query = ref('')
 const dirty = computed(() => ready.value && JSON.stringify(draft.value) !== baseline.value)
 const selected = ref(''), editor = ref<Design | null>(null), editorIndex = ref(-1), editorSeries = ref(''), uploading = ref(false)
 const current = computed(() => draft.value.series.find(s => s.id === selected.value))
-const rows = computed(() => (current.value?.designs || []).filter(d => `${d.name} ${d.id}`.toLowerCase().includes(query.value.toLowerCase())))
+const view = ref('all'), kindFilter = ref(''), showRelease = ref(false), showHistory = ref(false)
+const kindLabels: Record<string, string> = { photo: '照片表盘', nativeTemplate: '原生搭配指南', workSchedule: '工作时段组件' }
+const pendingCount = computed(() => current.value?.designs.filter(d => !d.cms.deviceVerified).length || 0)
+const includedCount = computed(() => current.value?.designs.filter(d => d.cms.status === 'published').length || 0)
+const rows = computed(() => (current.value?.designs || []).filter(d =>
+  `${d.name} ${d.id}`.toLowerCase().includes(query.value.trim().toLowerCase()) &&
+  (!kindFilter.value || d.kind === kindFilter.value) &&
+  (view.value === 'all' || (view.value === 'pending' ? !d.cms.deviceVerified : d.cms.status === 'published'))))
+watch(selected, () => { query.value = ''; view.value = 'all'; kindFilter.value = '' })
+async function openRelease() { showRelease.value = true; await preflight() }
+function fixIssue(issue: CheckIssue) {
+  const group = draft.value.series.find(s => s.id === issue.seriesID)
+  const design = group?.designs.find(d => d.id === issue.designID)
+  if (!group || !design) return
+  selected.value = group.id; showRelease.value = false; editDesign(design)
+}
 const selectedCount = computed(() => draft.value.series.flatMap(s => s.designs).filter(d => d.cms?.status === 'published').length)
 const seriesEditor = ref<Series | null>(null), seriesIndex = ref(-1)
 const fail = (e: unknown) => { error.value = e instanceof Error ? e.message : String(e) }
+const checkIssues = ref<CheckIssue[]>([]), checkPassed = ref(false)
+watch(() => JSON.stringify(draft.value), () => { checkPassed.value = false; checkIssues.value = [] }, { flush: 'sync' })
+function includeSeries() {
+  if (!current.value || busy.value) return
+  current.value.designs.forEach(d => { d.cms ||= emptyCMS(); d.cms.status = 'published' })
+  ElMessage.success(`「${current.value.name}」${current.value.designs.length} 款已纳入下一次发布，请检查后发布到 App`)
+}
+async function runCheck() {
+  checkPassed.value = false
+  checkIssues.value = await checkDraft(draft.value)
+  checkPassed.value = checkIssues.value.length === 0
+  return checkPassed.value
+}
+async function preflight() {
+  if (busy.value || editor.value || seriesEditor.value || uploading.value) return
+  busy.value = true; error.value = ''
+  try { await runCheck() } catch (e) { fail(e) } finally { busy.value = false }
+}
 async function load() {
   busy.value = true; error.value = ''
   try {
@@ -37,6 +70,9 @@ async function publish() {
   let stage = 'save'
   try {
     if (!selectedCount.value && !await confirm('当前没有纳入发布的款式，继续将清空 App 的在线目录。确认发布空目录？')) return
+    stage = 'check'
+    if (!await runCheck()) return
+    stage = 'save'
     if (dirty.value) {
       draft.value = await saveDraft(draft.value)
       baseline.value = JSON.stringify(draft.value)
@@ -49,7 +85,7 @@ async function publish() {
     ElMessage.success(`已发布到 App：版本 ${publication.version}，共 ${count} 款。App 回到前台或下拉刷新即可检查更新`)
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e)
-    error.value = stage === 'save' ? `草稿保存失败，尚未发布：${reason}` : `发布未确认成功，已保存草稿保留。请重新加载核对发布记录后重试：${reason}`
+    error.value = stage === 'check' ? `发布前检查失败，尚未发布：${reason}` : stage === 'save' ? `草稿保存失败，尚未发布：${reason}` : `发布未确认成功，已保存草稿保留。请重新加载核对发布记录后重试：${reason}`
   } finally { busy.value = false }
 }
 async function restore(p: Publication) {
@@ -106,37 +142,57 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 <template>
   <main class="iwatch-content" v-loading="busy">
-    <header><div><h1>Apple Watch 内容</h1><p>维护系列与表盘，验收后发布。草稿保存不会更新 App。</p></div><el-button @click="reload">重新加载</el-button></header>
+    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
-    <el-alert v-if="dirty" title="有未保存的修改，点击「发布到 App」会自动保存并发布。" type="warning" :closable="false" class="notice" />
+    <el-alert v-if="dirty" title="有未保存的修改。保存草稿不会更新 App；发布时会保存并更新 App 内容。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">
-      <div class="toolbar"><el-button type="primary" :disabled="!dirty" @click="save">保存草稿</el-button><el-button @click="editSeries()">新建系列</el-button><label class="import-label">导入现有目录 JSON<input type="file" accept="application/json,.json" @change="importJSON" /></label><span>草稿版本 {{ draft.revision }} · 待发布 {{ selectedCount }} 款</span></div>
+      <div class="draft-summary"><span>草稿版本 {{ draft.revision }} · {{ dirty ? '有未保存修改' : '已保存' }}</span><span>下次发布范围：全部系列 · {{ selectedCount }} 款</span></div>
       <div class="workspace">
-        <aside><h3>系列</h3><el-empty v-if="!draft.series.length" description="新建系列或导入现有目录" :image-size="64" /><button v-for="s in draft.series" :key="s.id" :class="{ selected: selected === s.id }" @click="selected = s.id">{{ s.name }} <small>{{ s.designs.length }}</small></button></aside>
+        <aside><div class="series-heading"><h3>系列 <small>{{ draft.series.length }}</small></h3><el-button link type="primary" @click="editSeries()">＋ 新建</el-button></div>
+          <el-empty v-if="!draft.series.length" description="新建系列或导入现有目录" :image-size="64" />
+          <button v-for="s in draft.series" :key="s.id" :class="{ selected: selected === s.id }" @click="selected = s.id"><span>{{ s.name }}</span><small>{{ s.designs.length }}</small></button>
+          <label class="import-label">↥ 导入目录<input type="file" accept="application/json,.json" @change="importJSON" /></label>
+        </aside>
         <section>
           <template v-if="current">
-            <div class="toolbar"><h2>{{ current.name }}</h2><el-button @click="editSeries(current)">编辑系列</el-button><el-button @click="moveSeries(-1)">上移</el-button><el-button @click="moveSeries(1)">下移</el-button><el-button type="primary" @click="editDesign()">新建款式</el-button></div>
-            <el-input v-model="query" placeholder="搜索名称或 ID" clearable class="search" />
-            <el-table :data="rows" row-key="id" empty-text="这个系列还没有款式">
-              <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">移除</el-button></template></TableActionColumn>
-              <el-table-column label="效果图" width="160"><template #default="{ row }"><DesignPreview :design="row" /></template></el-table-column>
-              <el-table-column prop="name" label="款式" min-width="150" /><el-table-column prop="kind" label="类型" width="140" />
-              <el-table-column label="访问" width="80"><template #default="{ row }">{{ row.cms.accessPolicy === 'pro' ? 'Pro' : '免费' }}</template></el-table-column>
-              <el-table-column label="下一次发布" width="130"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : '草稿 / 下架' }}</el-tag></template></el-table-column>
-              <el-table-column label="验收" width="130"><template #default="{ row }">{{ row.cms.deviceVerified ? '已记录验收' : '待验收' }}</template></el-table-column>
+            <div class="series-header"><div><h2>{{ current.name }} <small>{{ current.designs.length }} 款</small></h2><p v-if="current.subtitle">{{ current.subtitle }}</p></div><div><el-button @click="editSeries(current)">编辑系列</el-button><el-button type="primary" @click="editDesign()">＋ 新建款式</el-button></div></div>
+            <el-tabs v-model="view"><el-tab-pane :label="`全部款式 ${current.designs.length}`" name="all" /><el-tab-pane :label="`待验收 ${pendingCount}`" name="pending" /><el-tab-pane :label="`纳入下次发布 ${includedCount}`" name="included" /></el-tabs>
+            <div class="filter-bar"><el-input v-model="query" placeholder="搜索款式名称或 ID" clearable /><el-select v-model="kindFilter" placeholder="全部内容类型" clearable><el-option v-for="(label, value) in kindLabels" :key="value" :label="label" :value="value" /></el-select><el-button :disabled="busy || !current.designs.length" @click="includeSeries">整系列纳入发布</el-button></div>
+            <el-table :data="rows" row-key="id" :empty-text="current.designs.length ? '没有符合条件的款式，请调整筛选' : '这个系列还没有款式'">
+              <el-table-column label="款式" min-width="260"><template #default="{ row }"><div class="design-cell"><DesignPreview :design="row" compact /><div><strong>{{ row.name }}</strong><small>{{ row.id }}</small></div></div></template></el-table-column>
+              <el-table-column label="类型 / 权限" min-width="140"><template #default="{ row }"><div>{{ kindLabels[row.kind] || row.kind }}</div><small>{{ row.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</small></template></el-table-column>
+              <el-table-column label="验收" width="120"><template #default="{ row }"><el-tag :type="row.cms.deviceVerified ? 'success' : 'warning'" effect="light">{{ row.cms.deviceVerified ? '已记录验收' : '待设备验收' }}</el-tag></template></el-table-column>
+              <el-table-column label="下次发布" width="120"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : '草稿 / 移除' }}</el-tag></template></el-table-column>
+              <el-table-column label="操作" width="120" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-dropdown trigger="click"><el-button link aria-label="更多款式操作">•••</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="removeDesign(row)">从草稿移除</el-dropdown-item></el-dropdown-menu></template></el-dropdown></template></el-table-column>
             </el-table>
+            <div class="list-footer"><small>共 {{ rows.length }} 款 · 按目录顺序展示</small><div><small>系列排序</small><el-button text :disabled="selected === draft.series[0]?.id" @click="moveSeries(-1)">上移</el-button><el-button text :disabled="selected === draft.series[draft.series.length - 1]?.id" @click="moveSeries(1)">下移</el-button></div></div>
           </template><el-empty v-else description="选择一个系列开始管理" />
         </section>
       </div>
-      <section class="release"><h2>发布目录</h2><p>只发布状态为「纳入发布」且通过服务端检查的款式。点击发布会自动保存草稿。App 启动、回到前台或下拉刷新时立即检查，停留前台时每 60 秒检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button type="success" :loading="busy" :disabled="busy || !!editor || !!seriesEditor || uploading" @click="publish">发布到 App</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
-        <el-table :data="publications" empty-text="还没有发布记录">
-          <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table>
-      </section>
+      <div class="release-entry"><div><h2>发布前检查</h2><p>检查素材、授权和设备验收，问题可直接定位到对应款式。</p></div><el-button :disabled="busy" @click="openRelease">检查当前草稿 →</el-button></div>
+      <el-dialog v-model="showRelease" title="检查并发布 · 全部系列" width="min(780px, 94vw)" :close-on-click-modal="false"><section class="release"><el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+
+        <p>发布范围：全部系列中纳入发布的 {{ selectedCount }} 款。整系列纳入只更新草稿状态，不会自动确认授权或验收。</p>
+        <el-alert v-if="checkPassed" title="发布前检查通过。正式发布时仍会校验最新草稿与资源。" type="success" :closable="false" />
+        <div v-if="checkIssues.length" role="alert"><p>发现 {{ checkIssues.length }} 个问题，请修正后重新检查（每款显示首个阻塞问题）：</p>
+          <ul><li v-for="(issue, index) in checkIssues" :key="index"><strong>{{ issue.name }}（{{ issue.designID || issue.seriesID || '目录' }}）</strong>：{{ issue.message }} <el-button v-if="issue.designID" link type="primary" @click="fixIssue(issue)">编辑款式</el-button></li></ul>
+        </div><p>只发布状态为「纳入发布」且通过服务端检查的款式。点击发布会自动保存草稿。App 启动、回到前台或下拉刷新时立即检查，停留前台时每 60 秒检查新版本。</p><div class="toolbar"><el-input v-model="note" placeholder="本次发布说明" maxlength="500" /><el-button :disabled="busy || !!editor || !!seriesEditor || uploading" @click="preflight">发布前检查</el-button><el-button type="success" :loading="busy" :disabled="busy || !checkPassed || !!editor || !!seriesEditor || uploading" @click="publish">发布到 App</el-button></div><p class="endpoint">当前服务：{{ iwatchBaseURL }}</p>
+      </section></el-dialog>
+      <el-dialog v-model="showHistory" title="发布记录" width="min(800px, 94vw)"><p>恢复历史内容会生成新版本，不会替换当前编辑草稿。</p>        <el-table :data="publications" empty-text="还没有发布记录">
+          <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table></el-dialog>
     </template>
     <el-dialog :model-value="!!seriesEditor" title="系列资料" width="620px" :close-on-click-modal="false" @close="seriesEditor = null"><el-form v-if="seriesEditor" label-position="top"><el-form-item label="稳定 ID"><el-input v-model="seriesEditor.id" :disabled="seriesIndex >= 0" /></el-form-item><el-form-item label="名称"><el-input v-model="seriesEditor.name" /></el-form-item><el-form-item label="简介"><el-input v-model="seriesEditor.subtitle" /></el-form-item><el-form-item label="系列介绍"><el-input v-model="seriesEditor.story" type="textarea" /></el-form-item><el-form-item label="封面款式"><el-select v-model="seriesEditor.coverDesignID" clearable><el-option v-for="d in seriesEditor.designs" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-form><template #footer><el-button @click="seriesEditor = null">取消</el-button><el-button type="primary" @click="applySeries">应用到草稿</el-button></template></el-dialog>
-    <el-dialog :model-value="!!editor" title="款式资料与验收" width="760px" :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" @close="editor = null"><DesignEditor v-if="editor" :model-value="editor" :assets="assets" @uploaded="assets.push($event)" @busy="uploading = $event" /><template #footer><el-button :disabled="uploading" @click="editor = null">取消</el-button><el-button type="primary" :disabled="uploading" @click="applyDesign">应用到草稿</el-button></template></el-dialog>
+    <el-dialog :model-value="!!editor" title="款式资料与验收" width="min(1100px, 96vw)" top="4vh" class="design-dialog" :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" @close="editor = null"><DesignEditor v-if="editor" :model-value="editor" :assets="assets" :existing="editorIndex >= 0" @uploaded="assets.push($event)" @busy="uploading = $event" /><template #footer><div class="editor-footer"><small>应用到草稿后仍需保存，不会更新 App。</small><div><el-button :disabled="uploading" @click="editor = null">取消</el-button><el-button type="primary" :disabled="uploading" @click="applyDesign">应用到草稿</el-button></div></div></template></el-dialog>
   </main>
 </template>
 <style scoped>
-.iwatch-content { padding: 24px; color: #172b4d; } header,.toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } header { justify-content:space-between; } h1 { margin:0; font-size:24px; } h2 { font-size:18px; } p { color:#64748b; font-size:14px; } .notice { margin:12px 0; } .toolbar { margin:16px 0; } .toolbar span { color:#64748b; font-size:13px; }.import-label { cursor:pointer; font-size:14px; color:#2563eb; }.import-label input { display:block; max-width:230px; font-size:12px; }.workspace { display:grid; grid-template-columns:200px minmax(0,1fr); border:1px solid #e2e8f0; border-radius:8px; background:white; } aside { padding:16px; border-right:1px solid #e2e8f0; } aside button { display:block; width:100%; padding:12px; border:0; border-radius:6px; background:transparent; text-align:left; cursor:pointer; } aside button.selected { background:#eff6ff; color:#2563eb; } aside small { float:right; } section { min-width:0; padding:20px; }.search { max-width:360px; margin-bottom:12px; }.release { margin-top:24px; background:white; border:1px solid #e2e8f0; border-radius:8px; }.release .el-input { flex:1; min-width:200px; }.endpoint { font-size:12px; overflow-wrap:anywhere; } @media(max-width:800px) { .workspace { grid-template-columns:1fr; } aside { border-right:0; border-bottom:1px solid #e2e8f0; }.iwatch-content { padding:12px; } }
+.iwatch-content { padding: 28px; color: #24332d; --el-color-primary: #287b55; --el-color-primary-light-3: #68a384; --el-color-primary-light-9: #edf5ef; }
+header,.header-actions,.series-header,.series-heading,.draft-summary,.filter-bar,.list-footer,.release-entry,.editor-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+header { margin-bottom:22px; flex-wrap:wrap; }.header-actions { gap:0; flex-wrap:wrap; }h1 { margin:0; font-size:26px; }h2 { margin:0; font-size:18px; }h3 { font-size:14px; margin:0; }p { color:#738177; font-size:14px; line-height:1.7; margin:7px 0; }small { color:#819087; font-size:12px; }h2 small { margin-left:10px; }.notice { margin:12px 0; }
+.draft-summary { padding:14px 18px; border:1px solid #dce9df; background:#edf4ef; border-radius:9px; margin:18px 0; font-size:13px; color:#4d6b59; }
+.workspace { display:grid; grid-template-columns:210px minmax(0,1fr); background:white; border:1px solid #e1e7e3; border-radius:12px; overflow:hidden; }aside { padding:22px 14px; border-right:1px solid #e4e9e6; }.series-heading { padding:0 10px 18px; }aside > button { display:flex; justify-content:space-between; gap:8px; width:100%; padding:14px 12px; margin:4px 0; border:0; border-radius:8px; background:transparent; text-align:left; cursor:pointer; color:inherit; }aside > button.selected { background:#edf5ef; color:#287b55; }aside > button span { overflow-wrap:anywhere; }.import-label { display:block; border-top:1px solid #edf0ee; margin-top:22px; padding:18px 10px 0; color:#287b55; cursor:pointer; font-size:13px; }.import-label input { display:block; width:100%; margin-top:10px; font-size:11px; }
+section { min-width:0; padding:24px; }.series-header { margin-bottom:18px; flex-wrap:wrap; }.filter-bar { margin:8px 0 20px; }.filter-bar .el-input { flex:1; }.filter-bar .el-select { width:180px; }.design-cell { display:flex; align-items:center; gap:14px; }.design-cell strong,.design-cell small { display:block; overflow-wrap:anywhere; }.design-cell small { margin-top:7px; }.list-footer { margin-top:18px; }.release-entry { margin-top:20px; padding:20px 24px; background:white; border:1px solid #e1e7e3; border-radius:10px; }.release { padding:0; }.toolbar { display:flex; gap:10px; flex-wrap:wrap; margin:18px 0; }.toolbar .el-input { flex:1; min-width:180px; }.endpoint { font-size:12px; overflow-wrap:anywhere; }.editor-footer { text-align:left; }.editor-footer > div { white-space:nowrap; }
+:deep(.el-table th.el-table__cell) { background:#f8faf9; color:#819087; font-weight:500; }:deep(.el-table .el-table__cell) { padding:15px 0; }:deep(.design-dialog .el-dialog__body) { padding-top:0; }
+@media(max-width:900px) { .iwatch-content { padding:16px; }.workspace { grid-template-columns:165px minmax(0,1fr); }.filter-bar { flex-wrap:wrap; }.filter-bar .el-input { min-width:180px; } }
+@media(max-width:650px) { .workspace { grid-template-columns:1fr; }aside { border-right:0; border-bottom:1px solid #e4e9e6; }.draft-summary,.release-entry,.editor-footer { align-items:flex-start; flex-direction:column; }section { padding:16px; } }
 </style>

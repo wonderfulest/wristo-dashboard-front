@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-function loadClient(env, token = '') {
+function loadClient(env, token = '', binary, fixtures = {}) {
   const requests = []
   let intercept
   const store = { token }
@@ -13,7 +13,7 @@ function loadClient(env, token = '') {
       const request = async (method, path, body, requestOptions = {}) => {
         const config = intercept({ headers: {} })
         requests.push({ ...options, method, path, body, ...requestOptions, ...config })
-        return { data: { code: 0, data: [] } }
+        return { data: requestOptions.responseType === 'blob' && binary ? await binary(path) : { code: 0, data: fixtures.api ? fixtures.api(path) : [] } }
       }
       return {
         interceptors: { request: { use(fn) { intercept = fn } } },
@@ -28,7 +28,7 @@ function loadClient(env, token = '') {
     .replaceAll('import.meta.env', JSON.stringify(env))
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } })
   const exports = {}
-  vm.runInNewContext(outputText, { exports, localStorage: { getItem: () => null }, FormData,
+  vm.runInNewContext(outputText, { exports, fetch: fixtures.fetch, localStorage: { getItem: () => null }, FormData,
     require: name => name === 'axios' ? axios : { useUserStore: () => store } })
   return { api: exports, requests, store }
 }
@@ -58,4 +58,55 @@ test('draft image previews use authenticated binary requests with cancellation',
   assert.equal(requests[0].headers.Authorization, 'Bearer admin-token')
   assert.equal(requests[0].responseType, 'blob')
   assert.equal(requests[0].signal, controller.signal)
+})
+
+test('thumbnails deduplicate in flight, reuse blobs and isolate changed sessions', async () => {
+  const blob = new Blob(['image'])
+  const { api, requests, store } = loadClient({ DEV: true }, 'first-user', async () => blob)
+  const results = await Promise.all([api.getAssetThumbnail('image'), api.getAssetThumbnail('image')])
+  assert.equal(results[0], blob); assert.equal(results[1], blob); assert.equal(requests.length, 1)
+  await api.getAssetThumbnail('image'); assert.equal(requests.length, 1)
+  store.token = 'second-user'
+  await api.getAssetThumbnail('image'); assert.equal(requests.length, 2)
+  assert.match(requests[1].path, /image\/thumbnail$/)
+})
+test('failed thumbnails can retry and memory cache evicts older large images', async () => {
+  let fail = true
+  const blob = new Blob([new Uint8Array(9 * 1024 * 1024)])
+  const { api, requests } = loadClient({ DEV: true }, 'user', async () => {
+    if (fail) { fail = false; throw new Error('network error') }
+    return blob
+  })
+  await assert.rejects(api.getAssetThumbnail('one'))
+  await api.getAssetThumbnail('one'); await api.getAssetThumbnail('two'); await api.getAssetThumbnail('one')
+  assert.equal(requests.length, 4)
+})
+
+
+test('list URLs bypass API bytes and never send admin authorization to CDN', async () => {
+  const calls = []; const blob = new Blob(['cdn-image'])
+  const { api, requests } = loadClient({ DEV: false }, 'private-admin-token', undefined, {
+    api: () => [{ id: 'image', url: 'https://cdn.example/image?Signature=abc' }],
+    fetch: async (url, options) => { calls.push({ url, options }); return { ok: true, blob: async () => blob } },
+  })
+  await api.listAssets()
+  assert.equal(await api.getAssetThumbnail('image'), blob)
+  assert.equal(requests.length, 1)
+  assert.equal(calls[0].url, 'https://cdn.example/image?Signature=abc')
+  assert.equal(calls[0].options.credentials, 'omit')
+  assert.equal(calls[0].options.headers, undefined)
+  assert.equal(calls[0].options.referrerPolicy, 'no-referrer')
+})
+
+test('expired direct URLs refresh once through authenticated link endpoint', async () => {
+  const urls = []; const blob = new Blob(['refreshed'])
+  const { api, requests } = loadClient({ DEV: false }, 'admin', undefined, {
+    api: path => path.endsWith('/link') ? { url: 'https://cdn.example/fresh' } : [{ id: 'image', url: 'https://cdn.example/expired' }],
+    fetch: async url => { urls.push(url); return url.endsWith('expired') ? { ok: false, status: 403 } : { ok: true, blob: async () => blob } },
+  })
+  await api.listAssets(); assert.equal(await api.getAssetPreview('image'), blob)
+  assert.deepEqual(urls, ['https://cdn.example/expired', 'https://cdn.example/fresh'])
+  assert.equal(requests.length, 2)
+  assert.equal(requests[1].path, '/api/admin/iwatch/v1/assets/image/link')
+  assert.equal(requests[1].headers.Authorization, 'Bearer admin')
 })
