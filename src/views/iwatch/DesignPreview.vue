@@ -68,10 +68,10 @@ onBeforeUnmount(() => { observer?.disconnect(); cleanup() })
 <style scoped>
 .preview-button { padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .design-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; }
-.el-image, .placeholder { width: 120px; height: 144px; border-radius: 8px; background: #f1f5f9; }
+.el-image, .placeholder { width: 120px; height: 150px; border-radius: 8px; background: #f1f5f9; }
 .placeholder { display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; }
 span { color: #64748b; font-size: 12px; }
 .large { width: 100%; margin-bottom: 20px; }
-.large .el-image, .large .placeholder { width: 240px; height: 288px; max-width: 100%; }
-.compact { width:64px; flex-shrink:0; }.compact .el-image,.compact .placeholder { width:64px; height:76px; }.compact > span { display:none; }
+.large .el-image, .large .placeholder { width: 240px; height: 300px; max-width: 100%; }
+.compact { width:64px; flex-shrink:0; }.compact .el-image,.compact .placeholder { width:64px; height:80px; }.compact > span { display:none; }
 </style>

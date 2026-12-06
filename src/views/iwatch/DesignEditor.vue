@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import ImageCropDialog from './ImageCropDialog.vue'
+import { loadImage, IMAGE_WIDTH, IMAGE_HEIGHT } from './imageSizing'
 import DesignPreview from './DesignPreview.vue'
 import AssetPicker from '@/components/common/AssetPicker.vue'
-import { uploadAsset, type Asset, type Design } from '@/api/iwatch'
+import { uploadAsset, getAssetPreview, type Asset, type Design } from '@/api/iwatch'
 const props = defineProps<{ modelValue: Design; assets: Asset[]; existing?: boolean }>()
 const emit = defineEmits<{ uploaded: [asset: Asset]; busy: [value: boolean] }>()
 const uploading = ref(false), error = ref(''), activeTab = ref('basic')
@@ -10,6 +12,37 @@ const imageAssets = computed(() => props.assets.filter(a => a.mimeType.startsWit
 const packageAssets = computed(() => props.assets.filter(a => a.filename.toLowerCase().endsWith('.watchface')))
 const uploadingField = ref('')
 const packageAsset = computed(() => props.assets.find(a => a.id === props.modelValue.cms.packageAssetID))
+type ImageField = 'imageAssetID' | 'previewAssetID'
+const crop = ref<{ image: HTMLImageElement; filename: string; field: ImageField }>()
+function setBusy(value: boolean) { uploading.value = value; emit('busy', value) }
+async function prepareImage(file: File, field: ImageField, existingID?: string) {
+  if (uploading.value) return
+  setBusy(true); error.value = ''
+  try {
+    const image = await loadImage(file)
+    if (image.naturalWidth === IMAGE_WIDTH && image.naturalHeight === IMAGE_HEIGHT) {
+      if (existingID) props.modelValue.cms[field] = existingID
+      else { const asset = await uploadAsset(file); emit('uploaded', asset); props.modelValue.cms[field] = asset.id }
+      setBusy(false)
+    } else crop.value = { image, filename: file.name, field }
+  } catch (e) { error.value = e instanceof Error ? e.message : String(e); setBusy(false) }
+}
+async function selectImage(id: string | undefined, field: ImageField) {
+  if (!id) { props.modelValue.cms[field] = undefined; return }
+  if (uploading.value) return
+  setBusy(true); error.value = ''
+  try {
+    const blob = await getAssetPreview(id)
+    const file = new File([blob], props.assets.find(a => a.id === id)?.filename || 'image.png', { type: blob.type })
+    setBusy(false); await prepareImage(file, field, id)
+  } catch (e) { error.value = e instanceof Error ? e.message : String(e); setBusy(false) }
+}
+function cancelCrop() { crop.value = undefined; setBusy(false) }
+async function cropped(file: File) {
+  const field = crop.value!.field
+  crop.value = undefined; setBusy(false)
+  await upload(file, field)
+}
 async function upload(file: File, field: 'imageAssetID' | 'packageAssetID' | 'previewAssetID') {
   if (uploading.value) return
   uploadingField.value = field
@@ -53,7 +86,8 @@ function kindChanged() {
     <h3>素材与文件</h3>
     <p>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>
     <el-form-item label="背景图片">
-      <AssetPicker v-model="modelValue.cms.imageAssetID" :options="imageAssets" label="背景图片" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'imageAssetID'" @upload="upload($event, 'imageAssetID')">
+      <p>统一尺寸 1200×1500 px（4:5），PNG / JPG，最大 20 MB；尺寸不符时先裁剪。</p>
+      <AssetPicker :model-value="modelValue.cms.imageAssetID" @update:model-value="selectImage($event, 'imageAssetID')" :options="imageAssets" label="背景图片" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'imageAssetID'" @upload="prepareImage($event, 'imageAssetID')">
         <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
         <template #option-preview="{ option }"><DesignPreview :design="modelValue" :assetID="option.id" compact passive /></template>
       </AssetPicker>
@@ -62,7 +96,8 @@ function kindChanged() {
       <AssetPicker v-model="modelValue.cms.packageAssetID" :options="packageAssets" kind="file" label="表盘文件" accept=".watchface" :disabled="uploading" :uploading="uploadingField === 'packageAssetID'" @change="packageChanged" @upload="upload($event, 'packageAssetID')" />
     </el-form-item>
     <el-form-item label="公开预览图（Pro 照片或表盘包必填）">
-      <AssetPicker v-model="modelValue.cms.previewAssetID" :options="imageAssets" label="公开预览图" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'previewAssetID'" @upload="upload($event, 'previewAssetID')">
+      <p>统一尺寸 1200×1500 px（4:5），PNG / JPG，最大 20 MB；尺寸不符时先裁剪。</p>
+      <AssetPicker :model-value="modelValue.cms.previewAssetID" @update:model-value="selectImage($event, 'previewAssetID')" :options="imageAssets" label="公开预览图" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'previewAssetID'" @upload="prepareImage($event, 'previewAssetID')">
         <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
         <template #option-preview="{ option }"><DesignPreview :design="modelValue" :assetID="option.id" compact passive /></template>
       </AssetPicker>
@@ -82,6 +117,7 @@ function kindChanged() {
     <el-form-item label="下一次发布的状态"><el-select v-model="modelValue.cms.status"><el-option label="草稿 / 从下次目录移除" value="draft" /><el-option label="纳入下一次发布" value="published" /></el-select></el-form-item>
     <p>纳入下一次发布不代表已经上线；发布整份目录后才会更新 App。</p></div>
   </el-form></div>
+  <ImageCropDialog v-if="crop" :image="crop.image" :filename="crop.filename" @cancel="cancelCrop" @confirm="cropped" />
 </template>
 <style scoped>
 .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -89,6 +125,6 @@ function kindChanged() {
 p { font-size: 13px; color: #64748b; }.hash { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .two-columns { grid-template-columns: 1fr; } }
 
-.editor-layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:540px; max-height:70vh; overflow:auto; }.preview-panel { padding:24px 18px; text-align:center; background:#f5f8f6; border-right:1px solid #e4e9e6; }.preview-panel > small { display:block; color:#819087; margin-bottom:20px; }.preview-panel h3 { margin:10px 0; }.resource-summary { text-align:left; margin-top:24px; padding:15px; background:white; border:1px solid #e1e7e3; border-radius:9px; font-size:13px; }.preview-note { font-size:12px; margin-top:20px; }.editor-form { min-width:0; padding:0 24px 24px; overflow:auto; }.editor-form :deep(.el-tabs__header) { position:sticky; top:0; z-index:2; background:white; padding-top:10px; }.el-checkbox { display:flex; margin:12px 0; height:auto; }:deep(.el-checkbox__label) { white-space:normal; }.preview-panel :deep(.large .el-image),.preview-panel :deep(.large .placeholder) { width:190px; height:228px; }
+.editor-layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:540px; max-height:70vh; overflow:auto; }.preview-panel { padding:24px 18px; text-align:center; background:#f5f8f6; border-right:1px solid #e4e9e6; }.preview-panel > small { display:block; color:#819087; margin-bottom:20px; }.preview-panel h3 { margin:10px 0; }.resource-summary { text-align:left; margin-top:24px; padding:15px; background:white; border:1px solid #e1e7e3; border-radius:9px; font-size:13px; }.preview-note { font-size:12px; margin-top:20px; }.editor-form { min-width:0; padding:0 24px 24px; overflow:auto; }.editor-form :deep(.el-tabs__header) { position:sticky; top:0; z-index:2; background:white; padding-top:10px; }.el-checkbox { display:flex; margin:12px 0; height:auto; }:deep(.el-checkbox__label) { white-space:normal; }.preview-panel :deep(.large .el-image),.preview-panel :deep(.large .placeholder) { width:190px; height:237.5px; }
 @media(max-width:700px) { .editor-layout { grid-template-columns:1fr; }.preview-panel { border-right:0; }.editor-form { overflow:visible; padding:16px; } }
 </style>

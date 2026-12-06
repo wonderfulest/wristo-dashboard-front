@@ -59,7 +59,7 @@ export const publishDraft = (revision: number, note: string) => data<Publication
 export const restorePublication = (version: number) => data<Publication>(client.post(`${root}/publications/${version}/restore`))
 export const uploadAsset = async (file: File) => {
   const token = ensureLinkSession()
-  const form = new FormData(); form.append('file', file)
+  const form = new FormData(); form.append('file', file); if (file.type.startsWith('image/')) form.append('standardImage', 'true')
   const asset = await data<Asset>(client.post(root + '/assets', form))
   if (token === ensureLinkSession()) assetLinks.set(asset.id, asset.url)
   return asset
@@ -69,7 +69,7 @@ export const uploadAsset = async (file: File) => {
 async function assetBlob(id: string, signal?: AbortSignal, thumbnail = false): Promise<Blob> {
   const token = ensureLinkSession()
   let url = assetLinks.get(id)
-  if (!url || !url.startsWith('https://')) {
+  if (thumbnail || !url || !url.startsWith('https://')) {
     const response = await client.get(`${root}/assets/${encodeURIComponent(id)}${thumbnail ? '/thumbnail' : ''}`, { responseType: 'blob', signal })
     return response.data
   }

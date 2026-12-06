@@ -90,7 +90,7 @@ test('list URLs bypass API bytes and never send admin authorization to CDN', asy
     fetch: async (url, options) => { calls.push({ url, options }); return { ok: true, blob: async () => blob } },
   })
   await api.listAssets()
-  assert.equal(await api.getAssetThumbnail('image'), blob)
+  assert.equal(await api.getAssetPreview('image'), blob)
   assert.equal(requests.length, 1)
   assert.equal(calls[0].url, 'https://cdn.example/image?Signature=abc')
   assert.equal(calls[0].options.credentials, 'omit')
@@ -124,4 +124,15 @@ test('private review management uses admin auth and binds approval to the curren
   assert.equal(requests[1].body.revision, 13)
   assert.equal(requests[2].path, '/api/admin/iwatch/v1/reviews/review-id/revoke')
   for (const request of requests) assert.equal(request.headers.Authorization, 'Bearer admin-token')
+})
+
+ test('thumbnail does not use full-size CDN links', async () => {
+  const blob = new Blob(['thumbnail'])
+  const { api, requests } = loadClient({ DEV: true }, 'admin', async () => blob, {
+    api: () => [{ id: 'image', url: 'https://cdn.example/original.png' }],
+    fetch: () => { throw new Error('Must not fetch original') },
+  })
+  await api.listAssets()
+  assert.equal(await api.getAssetThumbnail('image'), blob)
+  assert.equal(requests.at(-1).path, '/api/admin/iwatch/v1/assets/image/thumbnail')
 })
