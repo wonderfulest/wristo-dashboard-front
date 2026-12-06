@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { getAssetPreview, getAssetThumbnail, type Design } from '@/api/iwatch'
-const props = defineProps<{ design: Design; large?: boolean; compact?: boolean; assetID?: string }>()
+const props = defineProps<{ design: Design; large?: boolean; compact?: boolean; passive?: boolean; assetID?: string }>()
 const source = computed(() => {
   if (props.assetID) return { assetID: props.assetID, label: '素材图' }
   const d = props.design
@@ -56,7 +56,8 @@ onBeforeUnmount(() => { observer?.disconnect(); cleanup() })
 </script>
 <template>
   <div ref="root" class="design-preview" :class="{ large, compact }">
-    <button v-if="url && !failed" class="preview-button" :aria-label="'放大 ' + design.name" @click="openFull">
+    <el-image v-if="passive && url && !failed" :src="url" :alt="source?.label" fit="contain" @error="failed = true" />
+    <button v-else-if="url && !failed" class="preview-button" :aria-label="'放大 ' + design.name" @click="openFull">
       <el-image :src="url" :alt="design.name + ' ' + source?.label" fit="contain" @error="failed = true" />
     </button>
     <div v-else class="placeholder" role="status">{{ loading ? '加载中…' : failed ? '图片加载失败' : source ? '等待加载' : '暂无效果图' }}</div>

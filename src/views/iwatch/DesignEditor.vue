@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import DesignPreview from './DesignPreview.vue'
+import AssetPicker from '@/components/common/AssetPicker.vue'
 import { uploadAsset, type Asset, type Design } from '@/api/iwatch'
 const props = defineProps<{ modelValue: Design; assets: Asset[]; existing?: boolean }>()
 const emit = defineEmits<{ uploaded: [asset: Asset]; busy: [value: boolean] }>()
 const uploading = ref(false), error = ref(''), activeTab = ref('basic')
-const assetName = (id?: string) => props.assets.find(a => a.id === id)?.filename || '未选择素材'
+const imageAssets = computed(() => props.assets.filter(a => a.mimeType.startsWith('image/')))
+const packageAssets = computed(() => props.assets.filter(a => a.filename.toLowerCase().endsWith('.watchface')))
+const uploadingField = ref('')
 const packageAsset = computed(() => props.assets.find(a => a.id === props.modelValue.cms.packageAssetID))
-async function upload(event: Event, field: 'imageAssetID' | 'packageAssetID' | 'previewAssetID') {
-  const input = event.target as HTMLInputElement, file = input.files?.[0]
-  if (!file) return
+async function upload(file: File, field: 'imageAssetID' | 'packageAssetID' | 'previewAssetID') {
+  if (uploading.value) return
+  uploadingField.value = field
   uploading.value = true; emit('busy', true); error.value = ''
   try {
     const asset = await uploadAsset(file)
@@ -19,7 +22,7 @@ async function upload(event: Event, field: 'imageAssetID' | 'packageAssetID' | '
       props.modelValue.package = { faceID: props.modelValue.package?.faceID || crypto.randomUUID() }
     }
   } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
-  finally { uploading.value = false; emit('busy', false); input.value = '' }
+  finally { uploading.value = false; emit('busy', false); uploadingField.value = '' }
 }
 function packageChanged() {
   props.modelValue.cms.deviceVerified = false; props.modelValue.cms.verifiedPackageSHA256 = undefined
@@ -49,18 +52,21 @@ function kindChanged() {
     </div><div v-show="activeTab === 'assets'">
     <h3>素材与文件</h3>
     <p>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>
-    <el-form-item label="背景图片"><div class="asset-card"><DesignPreview v-if="modelValue.cms.imageAssetID" :design="modelValue" :assetID="modelValue.cms.imageAssetID" compact /><div v-else class="empty-image">暂无图片</div><div class="asset-controls"><p class="filename">{{ assetName(modelValue.cms.imageAssetID) }}</p>
-      <el-select v-model="modelValue.cms.imageAssetID" clearable filterable placeholder="选择已上传图片"><el-option v-for="a in assets.filter(a => a.mimeType.startsWith('image/'))" :key="a.id" :label="a.filename + ' · ' + a.sha256.slice(0, 8)" :value="a.id" /></el-select>
-      <input aria-label="上传背景图片" type="file" accept="image/png,image/jpeg" @change="upload($event, 'imageAssetID')" />
-    </div></div></el-form-item>
-    <el-form-item label="表盘文件（可选）">
-      <el-select v-model="modelValue.cms.packageAssetID" clearable filterable placeholder="选择 .watchface" @change="packageChanged"><el-option v-for="a in assets.filter(a => a.filename.endsWith('.watchface'))" :key="a.id" :label="a.filename + ' · ' + a.sha256.slice(0, 8)" :value="a.id" /></el-select>
-      <input aria-label="上传表盘文件" type="file" accept=".watchface" @change="upload($event, 'packageAssetID')" />
+    <el-form-item label="背景图片">
+      <AssetPicker v-model="modelValue.cms.imageAssetID" :options="imageAssets" label="背景图片" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'imageAssetID'" @upload="upload($event, 'imageAssetID')">
+        <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
+        <template #option-preview="{ option }"><DesignPreview :design="modelValue" :assetID="option.id" compact passive /></template>
+      </AssetPicker>
     </el-form-item>
-    <el-form-item label="公开预览图（Pro 照片或表盘包必填）"><div class="asset-card"><DesignPreview v-if="modelValue.cms.previewAssetID" :design="modelValue" :assetID="modelValue.cms.previewAssetID" compact /><div v-else class="empty-image">暂无图片</div><div class="asset-controls"><p class="filename">{{ assetName(modelValue.cms.previewAssetID) }}</p>
-      <el-select v-model="modelValue.cms.previewAssetID" clearable filterable><el-option v-for="a in assets.filter(a => a.mimeType.startsWith('image/'))" :key="a.id" :label="a.filename" :value="a.id" /></el-select>
-      <input aria-label="上传系统预览图" type="file" accept="image/png,image/jpeg" @change="upload($event, 'previewAssetID')" />
-    </div></div></el-form-item>
+    <el-form-item label="表盘文件（可选）">
+      <AssetPicker v-model="modelValue.cms.packageAssetID" :options="packageAssets" kind="file" label="表盘文件" accept=".watchface" :disabled="uploading" :uploading="uploadingField === 'packageAssetID'" @change="packageChanged" @upload="upload($event, 'packageAssetID')" />
+    </el-form-item>
+    <el-form-item label="公开预览图（Pro 照片或表盘包必填）">
+      <AssetPicker v-model="modelValue.cms.previewAssetID" :options="imageAssets" label="公开预览图" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'previewAssetID'" @upload="upload($event, 'previewAssetID')">
+        <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
+        <template #option-preview="{ option }"><DesignPreview :design="modelValue" :assetID="option.id" compact passive /></template>
+      </AssetPicker>
+    </el-form-item>
     <p v-if="packageAsset" class="hash">包 SHA-256：{{ packageAsset.sha256 }} · {{ packageAsset.bytes }} 字节</p>
     </div><div v-show="activeTab === 'basic'">
     <template v-if="['nativeTemplate', 'workSchedule'].includes(modelValue.kind) && modelValue.template">
@@ -79,10 +85,10 @@ function kindChanged() {
 </template>
 <style scoped>
 .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.el-select { width: 100%; } input[type=file] { margin-top: 8px; max-width: 100%; }
+.el-select { width: 100%; }
 p { font-size: 13px; color: #64748b; }.hash { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .two-columns { grid-template-columns: 1fr; } }
 
-.editor-layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:540px; max-height:70vh; overflow:auto; }.preview-panel { padding:24px 18px; text-align:center; background:#f5f8f6; border-right:1px solid #e4e9e6; }.preview-panel > small { display:block; color:#819087; margin-bottom:20px; }.preview-panel h3 { margin:10px 0; }.resource-summary { text-align:left; margin-top:24px; padding:15px; background:white; border:1px solid #e1e7e3; border-radius:9px; font-size:13px; }.preview-note { font-size:12px; margin-top:20px; }.editor-form { min-width:0; padding:0 24px 24px; overflow:auto; }.editor-form :deep(.el-tabs__header) { position:sticky; top:0; z-index:2; background:white; padding-top:10px; }.asset-card { width:100%; display:flex; align-items:center; gap:16px; padding:16px; border:1px solid #e1e7e3; border-radius:9px; }.asset-controls { min-width:0; flex:1; }.filename { overflow-wrap:anywhere; margin:0 0 8px; }.empty-image { width:64px; height:76px; display:grid; place-items:center; background:#f5f8f6; font-size:12px; color:#819087; flex-shrink:0; }.el-checkbox { display:flex; margin:12px 0; height:auto; }:deep(.el-checkbox__label) { white-space:normal; }.preview-panel :deep(.large .el-image),.preview-panel :deep(.large .placeholder) { width:190px; height:228px; }
+.editor-layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:540px; max-height:70vh; overflow:auto; }.preview-panel { padding:24px 18px; text-align:center; background:#f5f8f6; border-right:1px solid #e4e9e6; }.preview-panel > small { display:block; color:#819087; margin-bottom:20px; }.preview-panel h3 { margin:10px 0; }.resource-summary { text-align:left; margin-top:24px; padding:15px; background:white; border:1px solid #e1e7e3; border-radius:9px; font-size:13px; }.preview-note { font-size:12px; margin-top:20px; }.editor-form { min-width:0; padding:0 24px 24px; overflow:auto; }.editor-form :deep(.el-tabs__header) { position:sticky; top:0; z-index:2; background:white; padding-top:10px; }.el-checkbox { display:flex; margin:12px 0; height:auto; }:deep(.el-checkbox__label) { white-space:normal; }.preview-panel :deep(.large .el-image),.preview-panel :deep(.large .placeholder) { width:190px; height:228px; }
 @media(max-width:700px) { .editor-layout { grid-template-columns:1fr; }.preview-panel { border-right:0; }.editor-form { overflow:visible; padding:16px; } }
 </style>
