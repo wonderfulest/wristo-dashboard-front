@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { nextDesignId } from './designId'
+import WatchfaceImportDialog from './WatchfaceImportDialog.vue'
 import PrivateReviewDialog from './PrivateReviewDialog.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { computed, watch, onMounted, onBeforeUnmount, ref } from 'vue'
@@ -7,6 +9,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
 import DesignPreview from './DesignPreview.vue'
 import { checkDraft, type CheckIssue, emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
+const showImport = ref(false)
+function imported(value: Draft, seriesID: string, uploaded: Asset[]) {
+  draft.value = value; baseline.value = JSON.stringify(value); selected.value = seriesID
+  assets.value.push(...uploaded); showImport.value = false
+}
 const reviewDesign = ref<Design | null>(null)
 function reviewed(value: Draft) { draft.value = value; baseline.value = JSON.stringify(value) }
 const draft = ref<Draft>({ revision: 0, series: [] }), assets = ref<Asset[]>([]), publications = ref<Publication[]>([])
@@ -143,7 +150,9 @@ function applySeries() {
 function editDesign(design?: Design) {
   if (!current.value) return
   editorSeries.value = current.value.id; editorIndex.value = design ? current.value.designs.indexOf(design) : -1
-  editor.value = JSON.parse(JSON.stringify(design || { id: 'design-' + Date.now(), name: '', subtitle: '', story: '', kind: 'photo', symbol: 'photo', cms: emptyCMS() }))
+  try {
+    editor.value = JSON.parse(JSON.stringify(design || { id: nextDesignId(draft.value.series), name: '', subtitle: '', story: '', kind: 'photo', symbol: 'photo', cms: emptyCMS() }))
+  } catch (e) { fail(e) }
 }
 function applyDesign() {
   const d = editor.value, s = draft.value.series.find(s => s.id === editorSeries.value)
@@ -170,13 +179,13 @@ async function importJSON(event: Event) {
   } catch (e) { fail(e) } finally { input.value = '' }
 }
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value || editor.value || seriesEditor.value) { event.preventDefault(); event.returnValue = '' } }
-onBeforeRouteLeave(async () => !(dirty.value || editor.value || seriesEditor.value) || await confirm('有未保存的内容，离开此页面？'))
+onBeforeRouteLeave(async () => uploading.value ? false : !(dirty.value || editor.value || seriesEditor.value) || await confirm('有未保存的内容，离开此页面？'))
 onMounted(() => { load(); window.addEventListener('beforeunload', beforeUnload) })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 <template>
   <main class="iwatch-content" v-loading="busy">
-    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
+    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="!ready || busy || !!editor || !!seriesEditor" @click="showImport = true">导入表盘</el-button><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
     <el-alert v-if="dirty" title="有未保存的修改。请先保存再生成手机验收链接；保存不会更新 App。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">
@@ -217,6 +226,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="restore(row)">恢复为新版本</el-button></template></TableActionColumn><el-table-column prop="version" label="版本" width="100" /><el-table-column prop="publishedAt" label="发布时间" min-width="180" /><el-table-column prop="note" label="说明" min-width="180" /></el-table></el-dialog>
     </template>
     <PrivateReviewDialog v-if="reviewDesign" :design="reviewDesign" :revision="draft.revision" @close="closeReview" @approved="reviewed" />
+    <WatchfaceImportDialog v-if="showImport" :draft="draft" :selected="selected" :dirty="dirty" @close="showImport = false" @busy="uploading = $event" @saved="imported" />
     <el-dialog :model-value="!!seriesEditor" title="系列资料" width="620px" :close-on-click-modal="false" @close="seriesEditor = null"><el-form v-if="seriesEditor" label-position="top"><el-form-item label="稳定 ID"><el-input v-model="seriesEditor.id" :disabled="seriesIndex >= 0" /></el-form-item><el-form-item label="名称"><el-input v-model="seriesEditor.name" /></el-form-item><el-form-item label="简介"><el-input v-model="seriesEditor.subtitle" /></el-form-item><el-form-item label="系列介绍"><el-input v-model="seriesEditor.story" type="textarea" /></el-form-item><el-form-item label="封面款式"><el-select v-model="seriesEditor.coverDesignID" clearable><el-option v-for="d in seriesEditor.designs" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-form><template #footer><el-button @click="seriesEditor = null">取消</el-button><el-button type="primary" @click="applySeries">应用到草稿</el-button></template></el-dialog>
     <el-dialog :model-value="!!editor" title="款式资料与验收" width="min(1100px, 96vw)" top="4vh" class="design-dialog" :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" @close="editor = null"><DesignEditor v-if="editor" :model-value="editor" :assets="assets" :existing="editorIndex >= 0" @uploaded="assets.push($event)" @busy="uploading = $event" /><template #footer><div class="editor-footer"><small>应用到草稿后仍需保存，不会更新 App。</small><div><el-button :disabled="uploading" @click="editor = null">取消</el-button><el-button type="primary" :disabled="uploading" @click="applyDesign">应用到草稿</el-button></div></div></template></el-dialog>
   </main>

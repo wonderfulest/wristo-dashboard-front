@@ -81,7 +81,7 @@ function kindChanged() {
       <el-form-item label="SF Symbol"><el-input v-model="modelValue.symbol" /></el-form-item>
       <el-form-item label="时间颜色"><el-select v-model="modelValue.timeColor"><el-option label="浅色文字" value="light" /><el-option label="深色文字" value="dark" /></el-select></el-form-item>
     </div>
-    <el-collapse><el-collapse-item title="更多信息 · 稳定 ID" name="id"><el-form-item label="稳定 ID（创建后不要修改）"><el-input v-model="modelValue.id" :disabled="existing" /></el-form-item></el-collapse-item></el-collapse>
+    <el-collapse><el-collapse-item title="更多信息 · 稳定 ID" name="id"><el-form-item label="表盘 ID（自动分配）"><el-input v-model="modelValue.id" disabled /></el-form-item></el-collapse-item></el-collapse>
     </div><div v-show="activeTab === 'assets'">
     <h3>素材与文件</h3>
     <p>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>

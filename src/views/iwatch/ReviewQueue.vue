@@ -58,8 +58,8 @@ onMounted(load)
       <div class="filters"><el-input v-model="query" placeholder="搜索名称、设计 ID 或系列" aria-label="搜索待验收设计" clearable /><el-select v-model="seriesID" placeholder="全部系列" aria-label="筛选系列" clearable><el-option v-for="series in draft.series" :key="series.id" :label="series.name" :value="series.id" /></el-select><small>共 {{ rows.length }} 款待验收</small></div>
       <div class="batch-actions"><el-button type="primary" :disabled="!selected.length || selected.length > 100 || loading || !!reviewing || !!error" @click="openBatch">批量验收通过<span v-if="selected.length">（{{ selected.length }}）</span></el-button><small>勾选设计，表头可全选当前筛选结果；每批最多 100 款。</small></div>
       <el-table ref="table" :data="rows" @selection-change="selectionChanged" row-key="design.id" :empty-text="pending.length ? '没有匹配的设计，请调整筛选条件' : '暂无待验收设计，当前款式均已记录验收'">
-        <el-table-column type="selection" width="48" />
         <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="details = row.design">查看素材</el-button><el-button link type="primary" :disabled="loading || !!error" @click="reviewing = row.design">手机验收</el-button></template></TableActionColumn>
+        <el-table-column type="selection" width="48" />
         <el-table-column label="设计" min-width="260"><template #default="{ row }"><div class="design"><DesignPreview :design="row.design" compact /><div><strong>{{ row.design.name }}</strong><small>{{ row.design.id }}</small></div></div></template></el-table-column>
         <el-table-column prop="seriesName" label="系列" min-width="140" />
         <el-table-column label="类型" min-width="140"><template #default="{ row }">{{ kinds[row.design.kind] || row.design.kind }}</template></el-table-column>

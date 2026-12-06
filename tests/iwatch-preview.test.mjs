@@ -14,7 +14,7 @@ function preview() {
     onMounted: fn => { mount = fn }, onBeforeUnmount: fn => { unmount = fn },
     IntersectionObserver: Observer, window: { IntersectionObserver: Observer }, AbortController,
     URL: { createObjectURL: () => `blob:${++sequence}`, revokeObjectURL: url => revoked.push(url) },
-    revealImageBatch: load => load(), Image: class { async decode() {} },
+    loadPreviewImage: load => load(), Image: class { async decode() {} },
     getAssetThumbnail: async id => { calls.push(['thumbnail', id]); return new Blob(['thumb']) },
     getAssetPreview: async id => { calls.push(['original', id]); return new Blob(['original']) },
   }

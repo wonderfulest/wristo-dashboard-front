@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { revealImageBatch } from './imageBatch'
+import { loadPreviewImage } from './imageLoader'
 import { getAssetPreview, getAssetThumbnail, type Design } from '@/api/iwatch'
 const props = defineProps<{ design: Design; large?: boolean; compact?: boolean; passive?: boolean; assetID?: string }>()
 const source = computed(() => {
@@ -27,7 +27,7 @@ watch([() => source.value?.assetID || source.value?.url, visible], async () => {
   loading.value = true
   let preparedURL = '', expired = false
   try {
-    const readyURL = await revealImageBatch(async () => {
+    const readyURL = await loadPreviewImage(async () => {
       preparedURL = value.assetID ? URL.createObjectURL(await getAssetThumbnail(value.assetID)) : value.url || ''
       const image = new Image()
       image.src = preparedURL
