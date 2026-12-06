@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 const exports = {}
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/views/iwatch/watchfaceImport.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports })
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/views/iwatch/watchfaceImport.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports })
 const { buildImportedDraft } = exports
 const draft = { revision: 7, series: [{ id: 'a', designs: [] }, { id: 'b', designs: [{ id: 'old', name: 'Existing' }] }] }
 const details = { id: 'new', seriesID: 'b', name: ' Moon ', subtitle: '', story: '', accessPolicy: 'pro' }

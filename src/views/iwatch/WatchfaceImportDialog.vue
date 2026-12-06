@@ -46,7 +46,7 @@ window.addEventListener('beforeunload', beforeUnload)
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); emit('busy', false) })
 </script>
 <template>
-  <el-dialog :model-value="true" title="导入表盘" width="min(800px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
+  <el-dialog :model-value="true" title="导入表盘" top="5vh" width="min(800px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <el-form label-position="top" :disabled="busy">
       <el-form-item label="表盘文件"><input aria-label="表盘文件" type="file" accept=".zip,.watchface" :disabled="busy" @change="choose" /><p>支持 ZIP / watchface，最大 50 MB。自动读取包内预览图和组件信息。</p></el-form-item>
@@ -65,5 +65,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
   </el-dialog>
 </template>
 <style scoped>
+.el-form { max-height:65vh; overflow-y:auto; padding-right:8px; }
 .import-preview { display:flex; gap:24px; margin:12px 0 24px; overflow-wrap:anywhere; }.import-preview img { width:160px; height:200px; object-fit:contain; border-radius:12px; }p { color:#68766f; font-size:13px; line-height:1.6; }.el-select { width:100%; }@media(max-width:540px) { .import-preview { flex-direction:column; } }
 </style>
