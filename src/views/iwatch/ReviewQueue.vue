@@ -1,0 +1,58 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
+import DesignPreview from './DesignPreview.vue'
+import PrivateReviewDialog from './PrivateReviewDialog.vue'
+import { getDraft, listAssets, type Draft, type Design } from '@/api/iwatch'
+const router = useRouter()
+const draft = ref<Draft>({ revision: 0, series: [] })
+const loading = ref(false), ready = ref(false), error = ref(''), query = ref(''), seriesID = ref('')
+const reviewing = ref<Design | null>(null), details = ref<Design | null>(null)
+const kinds: Record<string, string> = { photo: '照片表盘', nativeTemplate: '原生搭配指南', workSchedule: '工作时段组件' }
+const pending = computed(() => draft.value.series.flatMap(series => series.designs
+  .filter(design => !design.cms?.deviceVerified)
+  .map(design => ({ design, seriesID: series.id, seriesName: series.name }))))
+const rows = computed(() => pending.value.filter(row => (!seriesID.value || row.seriesID === seriesID.value)
+  && `${row.design.name} ${row.design.id} ${row.seriesName}`.toLowerCase().includes(query.value.trim().toLowerCase())))
+async function load() {
+  if (loading.value || reviewing.value) return
+  loading.value = true; error.value = ''
+  try {
+    const [value] = await Promise.all([getDraft(), listAssets()])
+    draft.value = value; ready.value = true
+    if (seriesID.value && !value.series.some(series => series.id === seriesID.value)) seriesID.value = ''
+  } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+  finally { loading.value = false }
+}
+function approved(value: Draft) { draft.value = value; reviewing.value = null }
+onMounted(load)
+</script>
+<template>
+  <main class="review-queue" v-loading="loading">
+    <header><div><h1>新设计待验收 <span v-if="ready">{{ pending.length }}</span></h1><p>集中检查全部系列的新设计及修改后需要重新验收的款式。</p></div><div class="actions"><el-button :disabled="loading || !!reviewing" @click="load">刷新列表</el-button><el-button @click="router.push('/iwatch/content')">管理内容</el-button></div></header>
+    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+    <section v-if="ready">
+      <div class="filters"><el-input v-model="query" placeholder="搜索名称、设计 ID 或系列" aria-label="搜索待验收设计" clearable /><el-select v-model="seriesID" placeholder="全部系列" aria-label="筛选系列" clearable><el-option v-for="series in draft.series" :key="series.id" :label="series.name" :value="series.id" /></el-select><small>共 {{ rows.length }} 款待验收</small></div>
+      <el-table :data="rows" row-key="design.id" :empty-text="pending.length ? '没有匹配的设计，请调整筛选条件' : '暂无待验收设计，当前款式均已记录验收'">
+        <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="details = row.design">查看素材</el-button><el-button link type="primary" :disabled="loading || !!error" @click="reviewing = row.design">手机验收</el-button></template></TableActionColumn>
+        <el-table-column label="设计" min-width="260"><template #default="{ row }"><div class="design"><DesignPreview :design="row.design" compact /><div><strong>{{ row.design.name }}</strong><small>{{ row.design.id }}</small></div></div></template></el-table-column>
+        <el-table-column prop="seriesName" label="系列" min-width="140" />
+        <el-table-column label="类型" min-width="140"><template #default="{ row }">{{ kinds[row.design.kind] || row.design.kind }}</template></el-table-column>
+        <el-table-column label="状态" width="130"><template #default><el-tag type="warning" effect="plain">待设备验收</el-tag></template></el-table-column>
+
+      </el-table>
+      <p class="note">列表来自已保存的草稿。手机验收通过后自动移出此列表，不会自动发布到 App。</p>
+    </section>
+    <el-dialog :model-value="!!details" title="设计素材" width="min(740px, 94vw)" @close="details = null">
+      <template v-if="details"><h3>{{ details.name }}</h3><p>{{ details.subtitle }}</p><div class="materials"><div><h4>公开预览</h4><DesignPreview v-if="details.cms?.previewAssetID || details.previewURL || details.package?.previewURL" :design="{ ...details, imageURL: undefined, cms: { ...details.cms, imageAssetID: undefined } }" large /><el-empty v-else description="尚未配置公开预览" :image-size="60" /></div><div><h4>背景图片</h4><DesignPreview v-if="details.cms?.imageAssetID || details.imageURL" :design="{ ...details, previewURL: undefined, package: undefined, cms: { ...details.cms, previewAssetID: undefined } }" :assetID="details.cms?.imageAssetID" large /><el-empty v-else description="尚未配置背景图片" :image-size="60" /></div></div><p>表盘包：{{ details.cms?.packageAssetID || details.package ? '已配置，可通过手机验收查看' : '未配置' }}</p><p v-if="details.story">{{ details.story }}</p></template>
+      <template #footer><el-button @click="details = null">关闭</el-button><el-button type="primary" :disabled="loading || !!error" @click="reviewing = details; details = null">发起手机验收</el-button></template>
+    </el-dialog>
+    <PrivateReviewDialog v-if="reviewing" :design="reviewing" :revision="draft.revision" @close="reviewing = null" @approved="approved" />
+  </main>
+</template>
+<style scoped>
+.review-queue { padding:28px; color:#24332d; --el-color-primary:#287b55; --el-color-primary-light-9:#edf5ef; }
+header { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:24px; }h1 { font-size:24px; margin:0; }h1 span { font-size:15px; font-weight:500; margin-left:10px; color:#819087; }p,small { color:#748379; font-size:13px; line-height:1.7; }.actions { display:flex; flex-shrink:0; }section { padding:24px; background:white; border:1px solid #e1e7e3; border-radius:10px; margin-top:16px; }.filters { display:flex; align-items:center; gap:12px; margin-bottom:20px; }.filters .el-input { max-width:340px; }.filters .el-select { width:200px; }.filters small { margin-left:auto; white-space:nowrap; }.design { display:flex; align-items:center; gap:16px; }.design small { display:block; margin-top:6px; overflow-wrap:anywhere; }.note { margin:18px 0 0; }.materials { display:grid; grid-template-columns:1fr 1fr; gap:24px; text-align:center; }.materials h4 { font-size:13px; font-weight:500; color:#748379; }:deep(.el-table th.el-table__cell) { background:#f8faf9; }:deep(.el-table .el-table__cell) { padding:16px 0; }
+@media(max-width:700px) { .review-queue { padding:16px; }header,.filters { flex-wrap:wrap; }section { padding:16px; }.filters .el-input { max-width:none; }.filters small { margin-left:0; }.materials { grid-template-columns:1fr; } }
+</style>

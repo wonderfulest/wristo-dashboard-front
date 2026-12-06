@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { readFileSync } from 'node:fs'
+import { ref, computed } from 'vue'
+const fixture = () => ({ revision:7,series:[{id:'winter',name:'冬季',designs:[{id:'new',name:'Snow',cms:{deviceVerified:false}},{id:'done',name:'Approved',cms:{deviceVerified:true}}]},{id:'daily',name:'日常',designs:[{id:'changed',name:'Daily',cms:{deviceVerified:false}}]}] })
+function queue(fail=false) {
+ const context={ref,computed,onMounted:()=>{},useRouter:()=>({push:()=>{}}),getDraft:async()=>{if(fail)throw Error('offline');return fixture()},listAssets:async()=>[]}
+ let code=readFileSync(new URL('../src/views/iwatch/ReviewQueue.vue',import.meta.url),'utf8').split('<script setup lang="ts">')[1].split('</script>')[0].replace(/^import .*\n/gm,'')
+ code+='\nglobalThis.queue={load,approved,draft,pending,rows,query,seriesID,reviewing,error,ready,loading};'
+ vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context)
+ return context.queue
+}
+test('queue includes pending designs from all series and excludes approved ones',async()=>{
+ const q=queue();await q.load();assert.equal(q.pending.value.length,2);assert.equal(q.draft.value.revision,7)
+ q.query.value=' snow ';assert.equal(q.rows.value.length,1);assert.equal(q.rows.value[0].design.id,'new')
+ q.query.value='日常';assert.equal(q.rows.value[0].design.id,'changed')
+ q.query.value='';q.seriesID.value='winter';assert.equal(q.rows.value.length,1)
+})
+test('approval replaces revision, removes approved design and closes review',async()=>{
+ const q=queue();await q.load();q.reviewing.value=q.rows.value[0].design
+ const next=fixture();next.revision=8;next.series[0].designs[0].cms.deviceVerified=true
+ q.approved(next);assert.equal(q.reviewing.value,null);assert.equal(q.pending.value.length,1);assert.equal(q.draft.value.revision,8)
+})
+test('load failure is visible and does not show a successful empty queue',async()=>{
+ const q=queue(true);await q.load();assert.match(q.error.value,/offline/);assert.equal(q.ready.value,false);assert.equal(q.loading.value,false)
+})
+test('refresh cannot replace draft underneath an active review',async()=>{
+ const q=queue();q.reviewing.value={id:'active'};await q.load();assert.equal(q.draft.value.revision,0)
+})
