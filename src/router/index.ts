@@ -254,6 +254,7 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     { path: '/orders/custom', name: 'CustomWatchfaceOrders', component: () => import('@/views/orders/CustomOrders.vue'), meta: { requiresAuth: true } },
+    { path: '/orders/apple-transfers', name: 'ApplePurchaseTransfers', component: () => import('@/views/orders/AppleTransfers.vue'), meta: { requiresAuth: true } },
     { path: '/orders', redirect: '/orders/history' },
     { path: '/orders/wechat', redirect: '/orders/history' },
     // Orders module (new nested paths)
