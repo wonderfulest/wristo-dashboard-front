@@ -1,6 +1,20 @@
 import type { ImageVO } from '@/types/image'
 
+export interface CategoryCardStyle {
+  lightImageId?: number
+  darkImageId?: number
+  subtitleI18n?: Record<string, string>
+  icon?: string
+  lightTextColor?: string
+  darkTextColor?: string
+  lightOverlayOpacity?: number
+  darkOverlayOpacity?: number
+}
+
 export interface Category {
+  cardStyle?: CategoryCardStyle | null
+  cardLightImage?: ImageVO | null
+  cardDarkImage?: ImageVO | null
   nameI18n?: Record<string, string> | null
   id: number
   name: string
@@ -29,6 +43,7 @@ export interface CategoryPageData {
 }
 
 export interface CreateCategoryDto {
+  cardStyle?: CategoryCardStyle
   nameI18n?: Record<string, string>
   name: string
   slug: string

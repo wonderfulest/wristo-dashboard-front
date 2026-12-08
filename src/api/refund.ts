@@ -107,3 +107,24 @@ export const refundPurchase = (data: PurchaseRefundRequest): Promise<ApiResponse
 export const getRefundRecordsPage = (data: RefundRecordPageQueryDTO): Promise<ApiResponse<PageResponse<RefundRecordVO>>> => {
   return request.post('/admin/purchases/refund-records/page', data)
 }
+
+export interface PaddleRefundStatus {
+  transactionId: string
+  amount: string
+  currency: string
+  status: string
+  adjustmentId?: string
+  reason?: string
+  canRefund: boolean
+  synced: boolean
+  orderCount: number
+}
+
+export const getPaddleRefundStatus = (orderId: number): Promise<ApiResponse<PaddleRefundStatus>> =>
+  request.post('/admin/purchases/paddle-refund/status', null, { params: { orderId } })
+
+export const submitPaddleRefund = (data: { orderId: number; reason: string; expectedAmount: string; expectedCurrency: string }): Promise<ApiResponse<PaddleRefundStatus>> =>
+  request.post('/admin/purchases/paddle-refund/submit', data)
+
+export const syncPaddleRefund = (orderId: number): Promise<ApiResponse<PaddleRefundStatus>> =>
+  request.post('/admin/purchases/paddle-refund/sync', null, { params: { orderId } })

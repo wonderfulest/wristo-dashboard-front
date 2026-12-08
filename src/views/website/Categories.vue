@@ -58,6 +58,11 @@
               <ImagePreview :image="row.hero" :height="50" />
             </template>
           </el-table-column>
+          <el-table-column label="iOS 卡片" min-width="160">
+            <template #default="{ row }">
+              <el-tag :type="row.cardStyle?.lightImageId && row.cardStyle?.darkImageId ? 'success' : 'info'">{{ row.cardStyle?.lightImageId && row.cardStyle?.darkImageId ? '深浅双主题' : row.cardStyle?.lightImageId || row.cardStyle?.darkImageId ? '单图复用' : '使用原有封面' }}</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="说明" min-width="220">
             <template #default="{ row }">
               <span class="row-note">{{ publicSeriesNote(row.slug) }}</span>
@@ -145,7 +150,7 @@
       <el-tab-pane label="百炼标签生成" name="generation"><TagGeneration /></el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="categoryDialogVisible" :title="categoryDialogType === 'add' ? '新增分类' : '编辑分类'" width="520px">
+    <el-dialog v-model="categoryDialogVisible" :title="categoryDialogType === 'add' ? '新增分类' : '编辑分类'" width="min(900px, 95vw)" :close-on-click-modal="!cardUploading" :close-on-press-escape="!cardUploading" :show-close="!cardUploading">
       <el-form ref="categoryFormRef" :model="categoryForm" :rules="categoryRules" label-width="90px">
         <el-form-item label="名称" prop="name">
           <el-input v-model="categoryForm.name" placeholder="All Watch Faces" />
@@ -183,10 +188,11 @@
             @uploaded="handleHeroUploaded"
           />
         </el-form-item>
+        <CategoryCardEditor v-model="categoryForm.cardStyle" :name="categoryForm.name" :name-i18n="categoryForm.nameI18n" :count="categoryPreviewCount" :light-image="categoryLightImage" :dark-image="categoryDarkImage" :fallback-url="heroPreviewUrl || bannerPreviewUrl" @uploading="cardUploading = $event" />
       </el-form>
       <template #footer>
-        <el-button @click="categoryDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitCategory">保存</el-button>
+        <el-button :disabled="cardUploading" @click="categoryDialogVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="cardUploading" @click="handleSubmitCategory">保存</el-button>
       </template>
     </el-dialog>
 
@@ -270,7 +276,8 @@ import {
   updateProductTag,
   updateProductTagStatus,
 } from '@/api/category'
-import type { Category, ProductTag, ProductTagMergePreview } from '@/types/category'
+import type { Category, CategoryCardStyle, ProductTag, ProductTagMergePreview } from '@/types/category'
+import CategoryCardEditor from '@/components/category/CategoryCardEditor.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import ImagePreview from '@/components/common/ImagePreview.vue'
 import type { ImageVO } from '@/types/image'
@@ -312,6 +319,7 @@ const categoryDialogVisible = ref(false)
 const categoryDialogType = ref<'add' | 'edit'>('add')
 const categoryFormRef = ref<FormInstance>()
 const categoryForm = ref({
+  cardStyle: {} as CategoryCardStyle,
   id: 0,
   name: '',
   nameI18n: { zh: '', en: '' } as Record<string, string>,
@@ -321,6 +329,10 @@ const categoryForm = ref({
   sort: 0,
   isActive: 1,
 })
+const cardUploading = ref(false)
+const categoryPreviewCount = ref<number | null>(null)
+const categoryLightImage = ref<ImageVO | null>(null)
+const categoryDarkImage = ref<ImageVO | null>(null)
 const bannerPreviewUrl = ref('')
 const heroPreviewUrl = ref('')
 
@@ -442,7 +454,10 @@ const tagGroupType = (group: string) => {
 
 const handleAddCategory = () => {
   categoryDialogType.value = 'add'
-  categoryForm.value = { id: 0, name: '', nameI18n: { zh: '', en: '' }, slug: '', bannerId: undefined, heroId: undefined, sort: 0, isActive: 1 }
+  categoryLightImage.value = null
+  categoryDarkImage.value = null
+  categoryPreviewCount.value = null
+  categoryForm.value = { cardStyle: {}, id: 0, name: '', nameI18n: { zh: '', en: '' }, slug: '', bannerId: undefined, heroId: undefined, sort: 0, isActive: 1 }
   bannerPreviewUrl.value = ''
   heroPreviewUrl.value = ''
   categoryDialogVisible.value = true
@@ -455,6 +470,7 @@ const handleEditCategory = async (row: Category) => {
     const resp = await getCategory(row.id)
     const r = resp.data || row
     categoryForm.value = {
+      cardStyle: structuredClone(r.cardStyle || {}),
       id: r.id,
       name: r.name,
       nameI18n: { zh: '', en: '', ...r.nameI18n },
@@ -464,6 +480,9 @@ const handleEditCategory = async (row: Category) => {
       sort: r.sort ?? 0,
       isActive: r.isActive,
     }
+    categoryLightImage.value = r.cardLightImage || null
+    categoryDarkImage.value = r.cardDarkImage || null
+    categoryPreviewCount.value = r.appCount ?? null
     bannerPreviewUrl.value = getImageUrl(r.banner)
     heroPreviewUrl.value = getImageUrl(r.hero)
     categoryDialogVisible.value = true
@@ -483,12 +502,13 @@ const handleHeroUploaded = (img: ImageVO) => {
 }
 
 const handleSubmitCategory = async () => {
-  if (!categoryFormRef.value) return
+  if (!categoryFormRef.value || cardUploading.value) return
   await categoryFormRef.value.validate(async (valid) => {
     if (!valid) return
     try {
       if (categoryDialogType.value === 'add') {
         const created = await createCategory({
+          cardStyle: categoryForm.value.cardStyle,
           name: categoryForm.value.name,
           nameI18n: categoryForm.value.nameI18n,
           slug: categoryForm.value.slug,
@@ -504,6 +524,7 @@ const handleSubmitCategory = async () => {
         ElMessage.success('新增成功')
       } else {
         await updateCategory(categoryForm.value.id, {
+          cardStyle: categoryForm.value.cardStyle,
           name: categoryForm.value.name,
           nameI18n: categoryForm.value.nameI18n,
           slug: categoryForm.value.slug,

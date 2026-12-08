@@ -213,6 +213,10 @@
             <el-descriptions-item label="Updated At">{{ formatTimestamp(selectedRecord.updatedAt) }}</el-descriptions-item>
           </el-descriptions>
 
+          <OrderRefundPanel v-if="detailVisible && selectedRecord.id != null" :key="selectedRecord.id" :order-id="selectedRecord.id"
+            :email="selectedRecord.email || ''" :transaction-id="selectedRecord.transactionId || ''"
+            :payment-method="selectedRecord.paymentMethod || ''" @updated="refreshSelectedOrder" />
+
           <el-divider content-position="left">Product</el-divider>
           <div v-if="selectedRecord.product" class="nested-content">
             <img v-if="selectedRecord.product.garminImageUrl" :src="selectedRecord.product.garminImageUrl" alt="Product" class="nested-thumb" />
@@ -285,6 +289,7 @@ import AppProductInfo from '@/components/common/AppProductInfo.vue'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
 import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
 import OrderTabs from './OrderTabs.vue'
+import OrderRefundPanel from '@/components/orders/OrderRefundPanel.vue'
 import { getPurchaseRecordPageList } from '@/api/purchase'
 import type { PurchaseRecordVO, PurchaseRecordPageQueryDTO, PageResponse } from '@/types/api'
 import { formatGiftPayoutStatus } from './giftEntitlementCommission.mjs'
@@ -481,6 +486,13 @@ const changePage = (newPage: number) => {
   if (newPage >= 1 && newPage <= pageData.value.pages) {
     fetchPurchaseRecords(newPage)
   }
+}
+
+const refreshSelectedOrder = async () => {
+  const id = selectedRecord.value?.id
+  await fetchPurchaseRecords(pageData.value.pageNum)
+  const updated = purchaseRecords.value.find(row => row.id === id)
+  if (updated && selectedRecord.value?.id === id) selectedRecord.value = updated
 }
 
 const openDetail = (record: PurchaseRecordVO) => {
