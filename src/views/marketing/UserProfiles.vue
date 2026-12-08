@@ -4,37 +4,19 @@
     <div class="page-header">
       <div>
         <h2>用户画像</h2>
-        <p>查看用户设备、购买与试用情况，为人群筛选提供依据。</p>
+        <p>查看用户资料、登录活跃、购买与激活记录，为人群筛选提供依据。</p>
       </div>
-      <el-button type="primary" @click="openCreate">新增画像</el-button>
+      <div>
+        <el-button :loading="refreshing" :disabled="refreshing" @click="handleRefresh">刷新全部画像</el-button>
+        <el-button type="primary" @click="openCreate">新增画像</el-button>
+      </div>
     </div>
 
+    <el-alert v-if="refreshMessage" :title="refreshMessage" :type="refreshFailed ? 'warning' : 'success'" :closable="false" show-icon />
     <ListSearchPanel>
       <div class="list-search-field">
         <span class="list-search-label">用户 ID</span>
         <el-input v-model="userIdInput" aria-label="用户 ID" placeholder="精确匹配用户 ID" clearable @keyup.enter="handleSearch" />
-      </div>
-      <div class="list-search-field">
-        <span class="list-search-label">国家</span>
-        <el-input v-model="query.country" aria-label="国家" placeholder="国家名称或代码（精确匹配）" clearable @keyup.enter="handleSearch" />
-      </div>
-      <div class="list-search-field">
-        <span class="list-search-label">设备</span>
-        <el-input v-model="query.watchModel" aria-label="设备" placeholder="型号或设备标识（精确匹配）" clearable @keyup.enter="handleSearch" />
-      </div>
-      <div class="list-search-field">
-        <span class="list-search-label">购买情况</span>
-        <el-select v-model="query.hasPurchased" aria-label="购买情况" clearable placeholder="全部" style="width: 150px">
-          <el-option :value="true" label="有购买记录" />
-          <el-option :value="false" label="购买次数为 0" />
-        </el-select>
-      </div>
-      <div class="list-search-field">
-        <span class="list-search-label">套餐</span>
-        <el-select v-model="query.hasBundle" aria-label="套餐" clearable placeholder="全部" style="width: 150px">
-          <el-option :value="1" label="持有套餐" />
-          <el-option :value="0" label="未持有套餐" />
-        </el-select>
       </div>
       <template #query>
         <el-button type="primary" @click="handleSearch">查询</el-button>
@@ -59,14 +41,24 @@
       <el-table-column prop="userId" label="用户 ID" min-width="150" sortable="custom">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">{{ row.userId ?? '暂无' }}</el-button>
-          <div class="secondary">画像 #{{ row.id }}</div>
         </template>
+      </el-table-column>
+      <el-table-column label="用户资料" min-width="250">
+        <template #default="{ row }">
+          <div class="account-cell">
+            <el-avatar :size="36" :src="row.avatar || undefined">{{ (row.nickname || row.username || '用户').slice(0, 1) }}</el-avatar>
+            <div><el-button link type="primary" @click="openDetail(row)">{{ row.nickname || row.username || '暂无昵称' }}</el-button><div class="secondary">{{ row.email || '暂无邮箱' }}</div></div>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="最近登录" min-width="185">
+        <template #default="{ row }">{{ dateTime(row.lastLoginTime) }}<div class="secondary">{{ loginRecency(row.lastLoginTime) }}</div></template>
       </el-table-column>
       <el-table-column prop="country" label="国家" min-width="110">
         <template #default="{ row }">{{ row.country || '暂无' }}</template>
       </el-table-column>
-      <el-table-column prop="watchModel" label="设备型号 / 标识" min-width="175" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.watchModel || '暂无' }}</template>
+      <el-table-column prop="watchModel" label="设备名称" min-width="175" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.watchModelName || (row.watchModel ? '未知设备' : '暂无') }}</template>
       </el-table-column>
       <el-table-column prop="purchaseCount" label="购买次数" min-width="120" sortable="custom">
         <template #default="{ row }"><strong>{{ row.purchaseCount ?? '暂无' }}</strong></template>
@@ -98,12 +90,22 @@
       <el-pagination background layout="total, sizes, prev, pager, next, jumper" :current-page="query.pageNum" :page-size="query.pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" @current-change="handlePageChange" @size-change="handleSizeChange" />
     </div>
 
-    <el-drawer v-model="detailVisible" title="用户画像详情" size="min(680px, 100vw)">
+    <el-drawer v-model="detailVisible" title="用户画像详情" size="min(960px, 100vw)">
       <template v-if="selected">
         <div class="detail-heading">
-          <h2>用户 {{ selected.userId ?? '暂无' }}</h2>
-          <span class="secondary">画像 #{{ selected.id }} · 更新于 {{ dateTime(selected.updatedAt) }}</span>
+          <h2>{{ selected.nickname || selected.username || '用户' }} · {{ selected.userId ?? '暂无' }}</h2>
+          <span class="secondary">更新于 {{ dateTime(selected.updatedAt) }}</span>
         </div>
+        <h3>个人信息与登录活跃</h3>
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="昵称">{{ selected.nickname || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="用户名">{{ selected.username || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="邮箱">{{ selected.email || '暂无' }} <el-tag v-if="selected.email" size="small" :type="selected.emailVerified ? 'success' : 'info'">{{ selected.emailVerified === true ? '已验证' : selected.emailVerified === false ? '未验证' : '验证状态未知' }}</el-tag></el-descriptions-item>
+          <el-descriptions-item label="注册时间">{{ dateTime(selected.registeredAt) }}</el-descriptions-item>
+          <el-descriptions-item label="注册来源">{{ selected.registrationSource || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="最近登录">{{ dateTime(selected.lastLoginTime) }} · {{ loginRecency(selected.lastLoginTime) }}</el-descriptions-item>
+        </el-descriptions>
+        <p class="secondary">登录信息来自用户账号记录；最近登录不代表最近使用或在线状态。</p>
         <h3>购买与试用</h3>
         <div class="metric-grid">
           <div><span>购买次数</span><strong>{{ selected.purchaseCount ?? '暂无' }}</strong></div>
@@ -114,16 +116,18 @@
           <el-descriptions-item label="最近购买时间">{{ dateTime(selected.lastPurchaseTime) }}</el-descriptions-item>
           <el-descriptions-item label="购买分类"><div class="tags" v-if="categories(selected.purchaseCategories).length"><el-tag v-for="category in categories(selected.purchaseCategories)" :key="category">{{ category }}</el-tag></div><span v-else>暂无</span></el-descriptions-item>
         </el-descriptions>
-        <p class="secondary">购买与试用次数来自画像同步，并非实时订单统计；未记录的数据不会按 0 展示。</p>
+        <p class="secondary">全量重算按买家邮箱汇总本地成功购买记录（排除退款、赠送、免费、积分兑换及模拟订单）和非测试试用记录；套餐表示曾成功购买，购买次数按购买记录条数统计。</p>
         <h3>设备与基础资料</h3>
         <el-descriptions :column="1" border>
-          <el-descriptions-item label="设备型号 / 标识">{{ selected.watchModel || '暂无' }}</el-descriptions-item>
+          <el-descriptions-item label="设备名称">{{ selected.watchModelName || (selected.watchModel ? '未知设备' : '暂无') }}</el-descriptions-item>
           <el-descriptions-item label="国家">{{ selected.country || '暂无' }}</el-descriptions-item>
           <el-descriptions-item label="性别">{{ genderLabel(selected.gender) }}</el-descriptions-item>
           <el-descriptions-item label="年龄">{{ selected.age ?? '暂无' }}</el-descriptions-item>
           <el-descriptions-item label="生日">{{ selected.birthday ? formatDate(selected.birthday) : '暂无' }}</el-descriptions-item>
           <el-descriptions-item label="画像创建时间">{{ dateTime(selected.createdAt) }}</el-descriptions-item>
         </el-descriptions>
+        <UserContentPreferences v-if="detailVisible" :key="selected.id" :profile-id="selected.id" />
+        <UserProfileRecords v-if="detailVisible" :key="selected.id" :email="selected.email" />
       </template>
     </el-drawer>
 
@@ -143,14 +147,39 @@
 </template>
 
 <script setup lang="ts">
+import UserContentPreferences from './components/UserContentPreferences.vue'
+import UserProfileRecords from './components/UserProfileRecords.vue'
+import { loginRecency } from './components/userProfileDisplay.mjs'
 import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { pageUserProfiles, createUserProfile, updateUserProfile, deleteUserProfile, type UserProfileVO, type UserProfileUpdateDTO, type UserProfilePageQueryDTO } from '@/api/user-profile'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { refreshAllUserProfiles, pageUserProfiles, createUserProfile, updateUserProfile, deleteUserProfile, type UserProfileVO, type UserProfileUpdateDTO, type UserProfilePageQueryDTO } from '@/api/user-profile'
 import { formatDateTime, formatDate } from '@/utils/date'
 
+const refreshing = ref(false)
+const refreshMessage = ref('')
+const refreshFailed = ref(false)
+const handleRefresh = async () => {
+  if (refreshing.value) return
+  try {
+    await ElMessageBox.confirm('将重算全部用户的购买、试用和套餐统计，并补齐缺失画像；当前筛选不限制重算范围，基础资料保持不变。', '刷新全部画像', { confirmButtonText: '开始重算', cancelButtonText: '取消', type: 'warning' })
+  } catch { return }
+  refreshing.value = true
+  refreshMessage.value = ''
+  refreshFailed.value = false
+  try {
+    const res = await refreshAllUserProfiles()
+    if (res.code !== 0 || !res.data) throw new Error(res.msg || '画像重算失败')
+    refreshMessage.value = `重算完成：${res.data.processed} 条画像，完成于 ${formatDateTime(res.data.completedAt)}`
+    detailVisible.value = false
+    await fetchPage()
+  } catch (error) {
+    refreshFailed.value = true
+    refreshMessage.value = `${error instanceof Error ? error.message : '画像重算请求失败'}。若连接中断，服务端可能仍在处理，请稍后查询确认。`
+  } finally { refreshing.value = false }
+}
 const loading = ref(false)
 const saving = ref(false)
 const list = ref<UserProfileVO[]>([])
@@ -202,8 +231,6 @@ const handleSearch = () => {
   const userId = parseUserId(userIdInput.value)
   if (userIdInput.value.trim() && userId === undefined) return ElMessage.warning('请输入有效的用户 ID')
   query.value.userId = userId
-  query.value.country = query.value.country?.trim() || undefined
-  query.value.watchModel = query.value.watchModel?.trim() || undefined
   query.value.pageNum = 1
   fetchPage()
 }
@@ -271,6 +298,9 @@ h3 { font-size: 15px; margin: 24px 0 12px; }
 .metric-grid > div { padding: 16px; background: var(--el-fill-color-light); border-radius: 8px; }
 .metric-grid span { display: block; color: var(--el-text-color-secondary); font-size: 13px; margin-bottom: 12px; }
 .metric-grid strong { font-size: 22px; }
+.account-cell { display: flex; align-items: center; gap: 10px; }
+.account-cell > div { min-width: 0; overflow-wrap: anywhere; }
+.account-cell .el-avatar { flex-shrink: 0; }
 .profile-form { margin-top: 20px; }
 @media (max-width: 640px) { .metric-grid { grid-template-columns: 1fr; } }
 </style>

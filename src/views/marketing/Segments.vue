@@ -71,6 +71,14 @@
           <router-link :to="`/marketing/segments/${row.id}`">{{ row.name }}</router-link>
         </template>
       </el-table-column>
+      <el-table-column prop="userCount" label="用户数" width="120" align="right">
+        <template #header>
+          <el-tooltip content="最近一次分群刷新后的用户数" placement="top">
+            <span>用户数</span>
+          </el-tooltip>
+        </template>
+        <template #default="{ row }">{{ row.userCount == null ? '—' : row.userCount.toLocaleString('zh-CN') }}</template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
@@ -240,12 +248,14 @@ const handleRefreshAll = async () => {
   try {
     await refreshAllSegments()
     ElMessage.success('已触发刷新全部分群')
+    await fetchPage()
   } catch {}
 }
 const handleRefreshOne = async (row: SegmentVO) => {
   try {
     await refreshSegment(row.id)
     ElMessage.success('已触发刷新')
+    await fetchPage()
   } catch {}
 }
 

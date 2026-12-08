@@ -23,6 +23,7 @@
               <el-select v-model="c.value" placeholder="购买渠道" style="width: 340px">
                 <el-option label="海外套餐购买" value="overseas" />
                 <el-option label="国内套餐购买（含会员）" value="domestic" />
+                <el-option label="未购买套餐（按成功订单判断，含国内会员）" value="none" />
               </el-select>
             </template>
             <template v-else-if="isAppLoginField(c.field)">

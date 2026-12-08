@@ -4,7 +4,16 @@ import type { ApiResponse, PageResponse } from '@/types/api'
 export interface UserProfileVO {
   id: number
   userId?: number
+  nickname?: string
+  username?: string
+  avatar?: string
+  email?: string
+  emailVerified?: boolean
+  registeredAt?: string
+  registrationSource?: string
+  lastLoginTime?: string
   country?: string
+  watchModelName?: string
   watchModel?: string
   purchaseCount?: number
   trialCount?: number
@@ -65,3 +74,32 @@ export const deleteUserProfile = (id: number): Promise<ApiResponse<void>> => {
 export const pageUserProfiles = (dto: UserProfilePageQueryDTO): Promise<ApiResponse<PageResponse<UserProfileVO>>> => {
   return instance.post('/admin/user-profile/page', dto)
 }
+
+export interface UserProfileRefreshResult {
+  processed: number
+  completedAt: string
+}
+
+export const refreshAllUserProfiles = (): Promise<ApiResponse<UserProfileRefreshResult>> =>
+  instance.post('/admin/user-profile/refresh-all', undefined, { timeout: 150000 })
+
+export interface ContentPreferenceItem {
+  id: number
+  name: string
+  count: number
+}
+export interface ContentPreferenceGroups {
+  categories: ContentPreferenceItem[]
+  styles: ContentPreferenceItem[]
+  authors: ContentPreferenceItem[]
+}
+export interface UserContentPreferences {
+  emailAvailable: boolean
+  purchaseCount: number
+  activationCount: number
+  purchases: ContentPreferenceGroups
+  activations: ContentPreferenceGroups
+  generatedAt: string
+}
+export const getUserContentPreferences = (id: number): Promise<ApiResponse<UserContentPreferences>> =>
+  instance.get(`/admin/user-profile/${id}/preferences`)
