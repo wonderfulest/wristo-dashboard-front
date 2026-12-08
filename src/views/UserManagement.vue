@@ -96,6 +96,13 @@
         </template>
       </el-table-column>
       <el-table-column prop="createdAt" label="注册时间（UTC）" width="190" sortable="custom" />
+      <el-table-column label="App 登录标签" min-width="200">
+        <template #default="{ row }">
+          <el-tag v-if="row.iosAppLoggedIn" size="small">iOS App 已登录</el-tag>
+          <el-tag v-if="row.androidAppLoggedIn" size="small" type="success">Android App 已登录</el-tag>
+          <span v-if="!row.iosAppLoggedIn && !row.androidAppLoggedIn">—</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="lastLoginTime" label="最后登录（UTC）" width="190" sortable="custom" />
       <el-table-column label="注册入口" width="150">
         <template #default="{ row }">{{ registrationSourceLabels[row.registrationSource] || '未知' }}</template>

@@ -17,12 +17,18 @@
               <el-option v-for="f in fieldOptions" :key="f.value" :label="f.label" :value="f.value" />
             </el-select>
             <el-select v-model="c.op" :disabled="c.field === 'bundle_purchase_region'" placeholder="操作符" style="width: 140px">
-              <el-option v-for="op in opOptions" :key="op.value" :label="op.label" :value="op.value" />
+              <el-option v-for="op in ((c.field === 'email_domain' || isAppLoginField(c.field)) ? opOptions.filter(option => ['==', '!='].includes(option.value)) : opOptions)" :key="op.value" :label="op.label" :value="op.value" />
             </el-select>
             <template v-if="c.field === 'bundle_purchase_region'">
               <el-select v-model="c.value" placeholder="购买渠道" style="width: 340px">
                 <el-option label="海外套餐购买" value="overseas" />
                 <el-option label="国内套餐购买（含会员）" value="domestic" />
+              </el-select>
+            </template>
+            <template v-else-if="isAppLoginField(c.field)">
+              <el-select v-model="c.value" style="width: 340px">
+                <el-option label="已登录" value="1" />
+                <el-option label="暂无登录记录" value="0" />
               </el-select>
             </template>
             <template v-else-if="c.op === 'between'">
@@ -96,28 +102,35 @@ const form = ref<SegmentForm>({
 
 // Field options from metadata
 const purchaseRegionField = { label: '套餐购买渠道', value: 'bundle_purchase_region' }
-const fieldOptions = ref<Array<{ label: string; value: string }>>([purchaseRegionField])
+const emailDomainField = { label: '邮箱域名（如 privaterelay.appleid.com）', value: 'email_domain' }
+const appLoginFields = [
+  { label: 'iOS App 登录标签', value: 'ios_app_logged_in' },
+  { label: 'Android App 登录标签', value: 'android_app_logged_in' },
+]
+const isAppLoginField = (field: string) => appLoginFields.some(option => option.value === field)
+const fieldOptions = ref<Array<{ label: string; value: string }>>([purchaseRegionField, emailDomainField, ...appLoginFields])
 const loadUserProfileFields = async () => {
   try {
     const res = await getUserProfileColumns()
     const cols = (res.data || []) as TableColumn[]
-    fieldOptions.value = [purchaseRegionField, ...cols.map(c => ({ label: `${c.comment || c.field} ${c.field}`.trim(), value: c.field }))]
+    fieldOptions.value = [purchaseRegionField, emailDomainField, ...appLoginFields, ...cols.map(c => ({ label: `${c.comment || c.field} ${c.field}`.trim(), value: c.field }))]
   } catch {}
 }
 
 // Rule builder
 type Logic = 'and' | 'or'
- type Condition = { field: string; op: '==' | '>' | '<' | 'between' | 'like'; value?: string; value2?: string }
+ type Condition = { field: string; op: '==' | '!=' | '>' | '<' | 'between' | 'like'; value?: string; value2?: string }
 const ruleBuilder = ref<{ logic: Logic; conditions: Condition[] }>({ logic: 'and', conditions: [{ field: '', op: '==', value: '' }] })
 const onFieldChange = (condition: Condition) => {
   condition.op = '=='
-  condition.value = condition.field === 'bundle_purchase_region' ? 'overseas' : ''
+  condition.value = condition.field === 'bundle_purchase_region' ? 'overseas' : isAppLoginField(condition.field) ? '1' : ''
   condition.value2 = undefined
 }
 const addCondition = () => ruleBuilder.value.conditions.push({ field: '', op: '==', value: '' })
 const removeCondition = (idx: number) => ruleBuilder.value.conditions.splice(idx, 1)
 const opOptions = [
   { label: '=', value: '==' },
+  { label: '≠', value: '!=' },
   { label: '>', value: '>' },
   { label: '<', value: '<' },
   { label: 'between', value: 'between' },
