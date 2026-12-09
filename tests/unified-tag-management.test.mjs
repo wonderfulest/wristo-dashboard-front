@@ -17,8 +17,10 @@ function setup() {
 }
 test('classification and tags have independent management and image ownership', () => {
   const category = read('website/Categories.vue'), tags = read('website/ProductTags.vue')
-  assert.match(category, /createCategory/)
-  assert.match(category, /CategoryCardEditor/)
+  const editor = readFileSync(new URL('../src/components/category/CategoryEditDialog.vue', import.meta.url), 'utf8')
+  assert.match(category, /CategoryEditDialog/)
+  assert.match(editor, /createCategory/)
+  assert.match(editor, /CategoryCardEditor/)
   assert.match(category, /moveCategoryOrder/)
   assert.doesNotMatch(category, /createProductTag|displayEnabled/)
   assert.match(tags, /createProductTag/)

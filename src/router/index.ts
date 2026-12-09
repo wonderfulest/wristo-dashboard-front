@@ -733,6 +733,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/website/categories/:id',
+      name: 'WebsiteCategoryDetail',
+      component: () => import('@/views/website/CategoryDetail.vue'),
+      meta: { requiresAuth: true, breadcrumbParent: '/website/categories', breadcrumbTitle: '分类详情' }
+    },
+    {
       path: '/website/ios-home-recommendations',
       name: 'IosHomeRecommendations',
       component: () => import('@/views/website/IosHomeRecommendations.vue'),

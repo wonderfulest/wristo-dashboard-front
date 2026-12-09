@@ -79,7 +79,8 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
     return []
   }
 
-  const result = resolveFromMenuConfig(currentPath)
+  const parentPath = typeof route.meta.breadcrumbParent === 'string' ? route.meta.breadcrumbParent : undefined
+  const result = resolveFromMenuConfig(parentPath || currentPath)
   if (result) {
     const items: BreadcrumbItem[] = []
     // 顶级菜单组（如 "官网运营"、"设计"）
@@ -95,6 +96,7 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
         path: isLeaf ? node.path : (node.children?.find(c => c.path)?.path)
       })
     }
+    if (parentPath) items.push({ title: String(route.meta.breadcrumbTitle || '详情') })
     return items
   }
 
