@@ -212,8 +212,8 @@ const statusLoadingId = ref<number | undefined>(undefined)
 const cleanupLoading = ref(false)
 const editingDesignerText = ref('')
 const CUSTOM_BUNDLE_DEFAULT_PRICE = 6.99
-const ACCOUNT_BUNDLE_DEFAULT_PRICE = 9.99
-const GLOBAL_BUNDLE_DEFAULT_PRICE = 19.99
+const ACCOUNT_BUNDLE_DEFAULT_PRICE = 6.99
+const GLOBAL_BUNDLE_DEFAULT_PRICE = 12.99
 
 const editForm = reactive({
   bundleId: undefined as number | undefined,

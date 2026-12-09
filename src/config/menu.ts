@@ -45,9 +45,14 @@ const matchesBasePath = (group: TopMenuGroup, currentPath: string) => {
   })
 }
 
+const matchingBasePathLength = (group: TopMenuGroup, currentPath: string) => Math.max(
+  0,
+  ...group.basePaths.filter((basePath) => matchesBasePath({ ...group, basePaths: [basePath] }, currentPath)).map((path) => path.length),
+)
+
 export const resolveActiveTopMenu = (currentPath: string) => {
   return topMenus.find((group) => hasMatchingChildPath(group.children, currentPath))
-    || topMenus.find((group) => matchesBasePath(group, currentPath))
+    || [...topMenus].sort((a, b) => matchingBasePathLength(b, currentPath) - matchingBasePathLength(a, currentPath)).find((group) => matchesBasePath(group, currentPath))
     || topMenus[0]
 }
 
@@ -67,19 +72,14 @@ export const topMenus: TopMenuGroup[] = [
     key: 'home',
     title: '首页',
     icon: 'House',
-    basePaths: ['/dashboard', '/tickets', '/contact-us', '/diagnostic-reports'],
+    basePaths: ['/dashboard'],
     children: [
       { key: 'dashboard-overview', title: '业务概览', icon: 'DataBoard', path: '/dashboard' },
-      { key: 'dashboard-users', title: '用户统计', icon: 'User', path: '/dashboard/users' },
       { key: 'dashboard-downloads', title: '下载分析', icon: 'Download', path: '/dashboard/downloads' },
       { key: 'dashboard-sales', title: '销售分析', icon: 'TrendCharts', path: '/dashboard/sales' },
       { key: 'dashboard-activations', title: '激活分析', icon: 'Histogram', path: '/dashboard/activations' },
-      { key: 'activation-user-detail', title: '邮箱激活详情', icon: 'User', path: '/dashboard/activations/user' },
       { key: 'dashboard-launch', title: '上线策略', icon: 'Promotion', path: '/dashboard/launch' },
       { key: 'dashboard-value', title: '价值分析', icon: 'Histogram', path: '/dashboard/value' },
-      { key: 'diagnostic-reports', title: '用户错误日志上传', icon: 'Tickets', path: '/diagnostic-reports' },
-      { key: 'tickets', title: '工单管理', icon: 'Tickets', path: '/tickets' },
-      { key: 'contact-us', title: '用户反馈', icon: 'ChatDotRound', path: '/contact-us' },
     ],
   },
   {
@@ -103,8 +103,6 @@ export const topMenus: TopMenuGroup[] = [
         { key: 'looks-reports', title: 'Looks 举报', icon: 'Warning', path: '/looks/reports' },
       ] },
       { key: 'overseas-website', title: '国外网站', icon: 'Monitor', children: [
-        { key: 'user-profiles', title: '用户画像', icon: 'Avatar', path: '/marketing/user-profiles' },
-        { key: 'segments', title: '用户分群', icon: 'UserFilled', path: '/marketing/segments' },
         { key: 'promotion-campaigns', title: '邮件营销', icon: 'Promotion', path: '/marketing/campaigns' },
         { key: 'email-templates', title: '邮件模板', icon: 'MessageBox', path: '/marketing/email-templates' },
         { key: 'email-records', title: '邮件发送历史', icon: 'Message', path: '/email-records' },
@@ -140,7 +138,7 @@ export const topMenus: TopMenuGroup[] = [
   },
   {
     key: 'content-production',
-    title: '内容生产',
+    title: '创作生产',
     icon: 'Brush',
     basePaths: ['/design', '/packaging', '/themes', '/data-type-options', '/color-type-options', '/system/template-variables'],
     children: [
@@ -172,9 +170,9 @@ export const topMenus: TopMenuGroup[] = [
   },
   {
     key: 'users-transactions',
-    title: '用户与交易',
+    title: '交易订单',
     icon: 'User',
-    basePaths: ['/users', '/orders', '/merchant', '/website/subscription-plans', '/profile'],
+    basePaths: ['/orders', '/merchant', '/website/subscription-plans'],
     children: [
       { key: 'orders-entitlements', title: '订单与权益', icon: 'CreditCard', children: [
         { key: 'history', title: '订单记录', icon: 'Document', path: '/orders/history' },
@@ -182,13 +180,6 @@ export const topMenus: TopMenuGroup[] = [
         { key: 'apple-transfers', title: 'Apple 购买迁移', icon: 'Switch', path: '/orders/apple-transfers' },
         { key: 'entitlement-grants', title: '赠送权益', icon: 'Key', path: '/orders/entitlement-grants' },
         { key: 'trial-records', title: '试用记录', icon: 'Tickets', path: '/orders/trials' },
-      ] },
-      { key: 'user-services', title: '用户服务', icon: 'User', children: [
-        { key: 'points-accounts', title: '统一用户账户', icon: 'Coin', path: '/ops/points-accounts' },
-        { key: 'points-ledger', title: '全平台收支流水', icon: 'Coin', path: '/ops/points-ledger' },
-        { key: 'user-management', title: '用户管理', icon: 'User', path: '/users/user-management' },
-        { key: 'change-user-email', title: '变更用户邮箱', icon: 'Message', path: '/users/user-management/change-email' },
-        { key: 'email-preferences', title: '用户隐私', icon: 'Lock', path: '/users/email-preferences' },
       ] },
       { key: 'memberships-subscriptions', title: '会员与订阅', icon: 'CreditCard', children: [
         { key: 'subscription-plans', title: '订阅计划', icon: 'Notebook', path: '/website/subscription-plans' },
@@ -203,6 +194,32 @@ export const topMenus: TopMenuGroup[] = [
         { key: 'merchant-tools', title: '商家工具', icon: 'Tools', path: '/merchant/tools' },
         { key: 'merchant-payouts', title: '结算管理', icon: 'Money', path: '/merchant/payouts' },
       ] },
+    ],
+  },
+  {
+    key: 'user-center',
+    title: '用户中心',
+    icon: 'User',
+    basePaths: ['/users', '/profile', '/account', '/marketing/user-profiles', '/marketing/segments', '/dashboard/users', '/dashboard/activations/user', '/ops/points-accounts', '/ops/points-ledger', '/tickets', '/contact-us', '/diagnostic-reports'],
+    children: [
+      { key: 'user-services', title: '用户服务', icon: 'User', children: [
+        { key: 'points-accounts', title: '统一用户账户', icon: 'Coin', path: '/ops/points-accounts' },
+        { key: 'points-ledger', title: '全平台收支流水', icon: 'Coin', path: '/ops/points-ledger' },
+        { key: 'user-management', title: '用户管理', icon: 'User', path: '/users/user-management' },
+        { key: 'change-user-email', title: '变更用户邮箱', icon: 'Message', path: '/users/user-management/change-email' },
+        { key: 'email-preferences', title: '用户隐私', icon: 'Lock', path: '/users/email-preferences' },
+      ] },
+      { key: 'user-insights', title: '用户分析', icon: 'DataBoard', children: [
+        { key: 'dashboard-users', title: '用户统计', icon: 'User', path: '/dashboard/users' },
+        { key: 'activation-user-detail', title: '邮箱激活详情', icon: 'User', path: '/dashboard/activations/user' },
+        { key: 'user-profiles', title: '用户画像', icon: 'Avatar', path: '/marketing/user-profiles' },
+        { key: 'segments', title: '用户分群', icon: 'UserFilled', path: '/marketing/segments' },
+      ] },
+      { key: 'user-support', title: '用户支持', icon: 'ChatDotRound', children: [
+        { key: 'diagnostic-reports', title: '用户错误日志上传', icon: 'Tickets', path: '/diagnostic-reports' },
+        { key: 'tickets', title: '工单管理', icon: 'Tickets', path: '/tickets' },
+        { key: 'contact-us', title: '用户反馈', icon: 'ChatDotRound', path: '/contact-us' },
+      ] },
       { key: 'management-settings', title: '管理配置', icon: 'Setting', children: [
         { key: 'paddle-sync', title: 'Paddle 用户同步', icon: 'CreditCard', path: '/users/paddle-sync' },
         { key: 'role-management', title: '角色管理', icon: 'Key', path: '/users/role-management' },
@@ -213,7 +230,7 @@ export const topMenus: TopMenuGroup[] = [
   },
   {
     key: 'app-operations',
-    title: '应用运营',
+    title: '作品管理',
     icon: 'Grid',
     basePaths: ['/products', '/website/categories', '/meter'],
     children: [

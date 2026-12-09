@@ -23,6 +23,7 @@ test('顶部菜单按业务流程组织', () => {
     'marketing-growth',
     'content-production',
     'users-transactions',
+    'user-center',
     'app-operations',
     'iwatch',
     'games',
@@ -34,16 +35,11 @@ test('顶部菜单按业务流程组织', () => {
 test('各业务域使用稳定的二级分组顺序', () => {
   assert.deepEqual(getDirectChildKeys('home'), [
     'dashboard-overview',
-    'dashboard-users',
     'dashboard-downloads',
     'dashboard-sales',
     'dashboard-activations',
-    'activation-user-detail',
     'dashboard-launch',
     'dashboard-value',
-    'diagnostic-reports',
-    'tickets',
-    'contact-us',
   ])
   assert.deepEqual(getDirectChildKeys('content-production'), [
     'design-management',
@@ -61,12 +57,9 @@ test('各业务域使用稳定的二级分组顺序', () => {
   ])
   assert.deepEqual(getDirectChildKeys('users-transactions'), [
     'orders-entitlements',
-    'user-services',
     'memberships-subscriptions',
     'after-sales-promotions',
     'merchant-settlement',
-    'management-settings',
-    'profile',
   ])
 })
 

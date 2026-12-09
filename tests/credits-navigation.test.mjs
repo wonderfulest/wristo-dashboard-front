@@ -5,7 +5,7 @@ import ts from 'typescript'
 const transpile = source => ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
 const menu = await import(`data:text/javascript;base64,${Buffer.from(transpile(fs.readFileSync(new URL('../src/config/menu.ts', import.meta.url), 'utf8'))).toString('base64')}`)
 const flatten = items => items.flatMap(item => item.children ? flatten(item.children) : [item])
-test('积分和 AI 入口按产品归属，统一账户归属用户与交易', () => {
+test('积分和 AI 入口按产品归属，统一账户归属用户中心', () => {
   assert.equal(menu.topMenus.some(group => group.key === 'credits-ai'), false)
   const product = menu.topMenus.find(group => group.key === 'marketing-growth')
   for (const [key, paths] of [
@@ -21,7 +21,7 @@ test('积分和 AI 入口按产品归属，统一账户归属用户与交易', (
     }
   }
   for (const path of ['/ops/points-accounts', '/ops/points-ledger']) {
-    assert.equal(menu.resolveActiveTopMenu(path).key, 'users-transactions', path)
+    assert.equal(menu.resolveActiveTopMenu(path).key, 'user-center', path)
   }
   const leaves = flatten(menu.topMenus)
   assert.equal(new Set(leaves.map(item => item.path)).size, leaves.length)
@@ -73,4 +73,13 @@ test('布局在首页正常渲染，积分页面跨菜单保留专用样式', ()
     const route = routes.find(item => item.path === path)
     assert.equal(Boolean(evaluate(route, menu.topMenus, menu.isTopMenuActive)), expected, path)
   }
+})
+
+test('用户中心接管用户页面及详情，交易与营销保持各自归属', () => {
+  for (const path of ['/users/user-management', '/users/user-management/42', '/marketing/user-profiles', '/marketing/user-profiles/42', '/marketing/segments', '/marketing/segments/9', '/dashboard/users', '/dashboard/activations/user', '/profile', '/tickets', '/contact-us', '/diagnostic-reports']) {
+    assert.equal(menu.resolveActiveTopMenu(path).key, 'user-center', path)
+  }
+  assert.equal(menu.resolveActiveTopMenu('/orders/history').title, '交易订单')
+  assert.equal(menu.resolveActiveTopMenu('/marketing/campaigns').key, 'marketing-growth')
+  assert.equal(menu.resolveActiveTopMenu('/dashboard/activations').key, 'home')
 })
