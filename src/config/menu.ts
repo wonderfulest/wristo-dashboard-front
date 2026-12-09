@@ -183,6 +183,7 @@ export const topMenus: TopMenuGroup[] = [
       ] },
       { key: 'memberships-subscriptions', title: '会员与订阅', icon: 'CreditCard', children: [
         { key: 'subscription-plans', title: '订阅计划', icon: 'Notebook', path: '/website/subscription-plans' },
+        { key: 'bundles', title: 'Bundle 管理', icon: 'Box', path: '/products/bundles' },
       ] },
       { key: 'after-sales-promotions', title: '售后与优惠', icon: 'Money', children: [
         { key: 'refund', title: '订单退款', icon: 'Money', path: '/orders/refund' },
@@ -203,17 +204,17 @@ export const topMenus: TopMenuGroup[] = [
     basePaths: ['/users', '/profile', '/account', '/marketing/user-profiles', '/marketing/segments', '/dashboard/users', '/dashboard/activations/user', '/ops/points-accounts', '/ops/points-ledger', '/tickets', '/contact-us', '/diagnostic-reports'],
     children: [
       { key: 'user-services', title: '用户服务', icon: 'User', children: [
-        { key: 'points-accounts', title: '统一用户账户', icon: 'Coin', path: '/ops/points-accounts' },
-        { key: 'points-ledger', title: '全平台收支流水', icon: 'Coin', path: '/ops/points-ledger' },
         { key: 'user-management', title: '用户管理', icon: 'User', path: '/users/user-management' },
+        { key: 'user-profiles', title: '用户画像', icon: 'Avatar', path: '/marketing/user-profiles' },
+        { key: 'segments', title: '用户分群', icon: 'UserFilled', path: '/marketing/segments' },
         { key: 'change-user-email', title: '变更用户邮箱', icon: 'Message', path: '/users/user-management/change-email' },
         { key: 'email-preferences', title: '用户隐私', icon: 'Lock', path: '/users/email-preferences' },
+        { key: 'points-accounts', title: '统一用户账户', icon: 'Coin', path: '/ops/points-accounts' },
+        { key: 'points-ledger', title: '全平台收支流水', icon: 'Coin', path: '/ops/points-ledger' },
       ] },
       { key: 'user-insights', title: '用户分析', icon: 'DataBoard', children: [
         { key: 'dashboard-users', title: '用户统计', icon: 'User', path: '/dashboard/users' },
         { key: 'activation-user-detail', title: '邮箱激活详情', icon: 'User', path: '/dashboard/activations/user' },
-        { key: 'user-profiles', title: '用户画像', icon: 'Avatar', path: '/marketing/user-profiles' },
-        { key: 'segments', title: '用户分群', icon: 'UserFilled', path: '/marketing/segments' },
       ] },
       { key: 'user-support', title: '用户支持', icon: 'ChatDotRound', children: [
         { key: 'diagnostic-reports', title: '用户错误日志上传', icon: 'Tickets', path: '/diagnostic-reports' },
@@ -236,7 +237,6 @@ export const topMenus: TopMenuGroup[] = [
     children: [
       { key: 'app-management', title: '应用管理', icon: 'Grid', children: [
         { key: 'products', title: '应用列表', icon: 'Grid', path: '/products' },
-        { key: 'bundles', title: 'Bundle 管理', icon: 'Box', path: '/products/bundles' },
         { key: 'categories', title: '应用分类', icon: 'FolderOpened', path: '/website/categories' },
       ] },
       { key: 'content-operations', title: '内容运营', icon: 'Picture', children: [
