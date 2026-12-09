@@ -4,13 +4,15 @@
       <el-form-item label="名称" required>
         <el-input v-model="form.name" maxlength="50" show-word-limit />
       </el-form-item>
-      <el-form-item label="规则逻辑">
+      <el-alert v-if="cohortLocked" type="info" :closable="false" style="margin-bottom: 16px"
+        :title="cohortSummary" description="名单及排除关系已固定。刷新会重新检查营销条件，名称、描述和状态仍可编辑。" />
+      <el-form-item v-if="!cohortLocked" label="规则逻辑">
         <el-radio-group v-model="ruleBuilder.logic">
           <el-radio-button label="and">AND</el-radio-button>
           <el-radio-button label="or">OR</el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <el-form-item label="条件列表">
+      <el-form-item v-if="!cohortLocked" label="条件列表">
         <div class="conditions-wrap">
           <div class="condition-row" v-for="(c, idx) in ruleBuilder.conditions" :key="idx">
             <el-select v-model="c.field" @change="onFieldChange(c)" placeholder="字段" style="width: 280px">
@@ -47,7 +49,7 @@
           </div>
         </div>
       </el-form-item>
-      <el-form-item label="规则JSON">
+      <el-form-item v-if="!cohortLocked" label="规则JSON">
         <el-input :model-value="generatedRuleJson" type="textarea" :rows="6" readonly />
       </el-form-item>
       <el-form-item label="描述">
@@ -101,6 +103,12 @@ const form = ref<SegmentForm>({
   status: 1,
 })
 
+const ruleExtras = ref<Record<string, any>>({})
+const cohortLocked = computed(() => Array.isArray(ruleExtras.value.fixedUserIds) || ruleExtras.value.excludeSeedSegmentId != null)
+const cohortSummary = computed(() => Array.isArray(ruleExtras.value.fixedUserIds)
+  ? `固定种子身份：${ruleExtras.value.fixedUserIds.length} 人`
+  : `动态排除种子分群 #${ruleExtras.value.excludeSeedSegmentId}`)
+
 // Field options from metadata
 const purchaseRegionField = { label: '套餐购买渠道', value: 'bundle_purchase_region' }
 const emailDomainField = { label: '邮箱域名（如 privaterelay.appleid.com）', value: 'email_domain' }
@@ -138,7 +146,8 @@ const opOptions = [
   { label: 'like', value: 'like' },
 ]
 const generatedRuleJson = computed(() => {
-  const payload: any = { logic: ruleBuilder.value.logic, conditions: [] as any[] }
+  if (cohortLocked.value) return form.value.ruleExpr || '{}'
+  const payload: any = { ...ruleExtras.value, logic: ruleBuilder.value.logic, conditions: [] as any[] }
   for (const c of ruleBuilder.value.conditions) {
     if (!c.field || !c.op) continue
     if (c.op === 'between') {
@@ -166,8 +175,13 @@ const initFromInitial = () => {
 }
 
 const initRuleBuilder = (expr?: string) => {
+  ruleExtras.value = {}
   try {
     const obj = expr ? JSON.parse(expr) : null
+    if (obj && typeof obj === 'object') {
+      const { logic, conditions, ...extras } = obj
+      ruleExtras.value = extras
+    }
     if (obj && Array.isArray(obj.conditions) && (obj.logic === 'and' || obj.logic === 'or')) {
       const conds: Condition[] = obj.conditions.map((it: any) => {
         if (it.op === 'between' && Array.isArray(it.value)) {
