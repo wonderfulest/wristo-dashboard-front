@@ -8,6 +8,6 @@ test('product bulk operations and editor use tag IDs and preserve historical dis
  assert.match(source,/updateProductTags/)
  assert.doesNotMatch(source,/updateProductCategories|manageCategoryForAllProducts/)
  assert.match(source,/row.tags \|\| \[\]/)
- assert.match(source,/tag.status !== 1 && !selectedCategoryIds.includes\(tag.id\)/)
- assert.match(source,/tagId: selectedCategoryId.value/)
+ assert.match(source,/tag.status !== 1 && !selectedTagIds.includes\(tag.id\)/)
+ assert.match(source,/tagId: selectedTagId.value/)
 })

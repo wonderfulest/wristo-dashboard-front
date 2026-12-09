@@ -233,11 +233,12 @@ export const topMenus: TopMenuGroup[] = [
     key: 'app-operations',
     title: '作品管理',
     icon: 'Grid',
-    basePaths: ['/products', '/website/categories', '/meter'],
+    basePaths: ['/products', '/website/categories', '/website/tags', '/meter'],
     children: [
       { key: 'app-management', title: '应用管理', icon: 'Grid', children: [
         { key: 'products', title: '应用列表', icon: 'Grid', path: '/products' },
-        { key: 'categories', title: '标签管理', icon: 'FolderOpened', path: '/website/categories' },
+        { key: 'product-tags', title: '标签管理', icon: 'CollectionTag', path: '/website/tags' },
+        { key: 'categories', title: '分类管理', icon: 'FolderOpened', path: '/website/categories' },
       ] },
       { key: 'content-operations', title: '内容运营', icon: 'Picture', children: [
         { key: 'app-daily-config', title: '每日一图配置', icon: 'Picture', path: '/products/app-daily/config' },

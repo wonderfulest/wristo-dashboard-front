@@ -721,6 +721,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/website/tags',
+      name: 'ProductTags',
+      component: () => import('@/views/website/ProductTags.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/website/categories',
       name: 'WebsiteCategories',
       component: () => import('@/views/website/Categories.vue'),

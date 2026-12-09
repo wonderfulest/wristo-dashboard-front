@@ -44,6 +44,10 @@ export const deleteCategory = (id: number): Promise<ApiResponse<void>> => {
   return instance.post(`/admin/categories/delete/${id}`)
 }
 
+export const permanentlyDeleteCategory = (id: number): Promise<ApiResponse<boolean>> => {
+  return instance.post(`/admin/categories/permanent-delete/${id}`)
+}
+
 export const updateCategoryStatus = (id: number, isActive: number): Promise<ApiResponse<void>> => {
   return instance.post(`/admin/categories/active/${id}/${isActive}`)
 }
@@ -74,4 +78,17 @@ export const previewProductTagMerge = (sourceId: number, targetId: number): Prom
 
 export const mergeProductTags = (sourceId: number, data: { targetId: number; confirmationToken: string; displayConfigSource?: string }): Promise<ApiResponse<ProductTagMergePreview>> => {
   return instance.post(`/admin/product-tags/${sourceId}/merge`, data)
+}
+
+/** Admin management needs inactive categories and saved image metadata, not the active-only /all selector. */
+export const fetchCategoryCatalog = async (): Promise<Category[]> => {
+  const categories: Category[] = []
+  let pageNum = 1
+  while (true) {
+    const response = await fetchCategoryPage({ pageNum, pageSize: 100, orderBy: 'sort desc,id desc' })
+    if (response.code !== 0 || !response.data) throw new Error(response.msg || '获取分类失败')
+    categories.push(...response.data.list)
+    if (pageNum >= response.data.pages || response.data.list.length === 0) return categories
+    pageNum++
+  }
 }

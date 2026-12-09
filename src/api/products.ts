@@ -279,3 +279,7 @@ export const publishProductEarly = (appId: number): Promise<ApiResponse<string>>
 export const updateProductTags = (appId: number, tagIds: number[]): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}`, {tagIds})
 export const addProductTag = (appId: number, tagId: number): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}/add`, {tagIds:[tagId]})
 export const deleteProductTag = (appId: number, tagId: number): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}/remove`, {tagIds:[tagId]})
+
+export interface CategoryBatchResult { matchedCount: number; updatedCount: number; failures: Array<{ appId: number; reason: string }> }
+export type CategoryBatchRequest = { operation: 'ADD' | 'REMOVE' | 'REPLACE'; categoryIds: number[] } & ({ appIds: number[]; filter?: never } | { appIds?: never; filter: ProductPageQuery })
+export const batchUpdateProductCategories = (data: CategoryBatchRequest): Promise<ApiResponse<CategoryBatchResult>> => instance.post('/admin/products/categories/batch', data, { timeout: 300000 })

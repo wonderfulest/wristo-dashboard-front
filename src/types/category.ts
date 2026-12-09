@@ -12,6 +12,7 @@ export interface CategoryCardStyle {
 }
 
 export interface Category {
+  nameZh?: string | null
   tagId?: number | null
   displayEnabled?: number
   tagStatus?: number | null
@@ -46,7 +47,7 @@ export interface CategoryPageData {
 }
 
 export interface CreateCategoryDto {
-  tagId: number
+  nameZh?: string
   sort?: number
   isActive?: number
   cardStyle?: CategoryCardStyle

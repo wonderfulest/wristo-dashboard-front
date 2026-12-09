@@ -123,6 +123,7 @@ export interface ProductRelease {
 }
 
 export interface ProductPageQuery {
+  categoryState?: 'unclassified' | 'over_limit'
   tagId?: number
   appId?: number
   pageNum: number
