@@ -28,6 +28,18 @@ export const updateCategory = (id: number, data: Partial<Category>): Promise<Api
   return instance.post(`/admin/categories/update/${id}`, data)
 }
 
+export interface CategoryMoveResult {
+  sorts: Array<{ id: number; sort: number }>
+  rebalanced: boolean
+}
+
+export const moveCategoryOrder = (
+  id: number,
+  data: { previousId: number | null; nextId: number | null },
+): Promise<ApiResponse<CategoryMoveResult>> => {
+  return instance.post(`/admin/categories/${id}/move`, data)
+}
+
 export const deleteCategory = (id: number): Promise<ApiResponse<void>> => {
   return instance.post(`/admin/categories/delete/${id}`)
 }

@@ -28,7 +28,7 @@
           @dragover="handleCategoryDragOver" @drop="handleCategoryDrop">
           <TableActionColumn>
             <template #default="{ row }">
-              <el-button type="primary" link @click="handleEditCategory(row)">编辑</el-button>
+              <el-button type="primary" link :disabled="categorySortSaving" @click="handleEditCategory(row)">编辑</el-button>
             </template>
           </TableActionColumn>
 
@@ -61,7 +61,7 @@
             <template #default="{ row }">
               <el-switch
                 v-model="row.isActive"
-                :disabled="row.slug === 'whole'"
+                :disabled="row.slug === 'whole' || categorySortSaving"
                 :active-value="1"
                 :inactive-value="0"
                 @change="(val: number) => handleCategoryStatusChange(row, val)"
@@ -180,7 +180,7 @@
           <el-input v-model="categoryForm.slug" :disabled="categoryDialogType === 'edit'" placeholder="例如 landscape" />
         </el-form-item>
         <el-form-item label="排序" prop="sort">
-          <el-input-number v-model="categoryForm.sort" :min="0" :max="999999" controls-position="right" />
+          <el-input-number v-model="categoryForm.sort" :min="-2147483648" :max="2147483647" :precision="0" controls-position="right" />
         </el-form-item>
         <el-form-item label="状态">
           <el-switch :disabled="categoryForm.slug === 'whole'" v-model="categoryForm.isActive" :active-value="1" :inactive-value="0" active-text="展示" inactive-text="隐藏" />
@@ -286,6 +286,7 @@ import {
   getCategory,
   previewProductTagMerge,
   mergeProductTags,
+  moveCategoryOrder,
   updateCategory,
   updateCategoryStatus,
   updateProductTag,
@@ -423,12 +424,12 @@ const fetchCategories = async () => {
     const res = await fetchCategoryPage({
       pageNum: 1,
       pageSize: 1000,
-      orderBy: 'sort:desc',
+      orderBy: 'sort:desc,id:desc',
     })
     const rows = [...(res.data?.list || [])]
     const total = res.data?.total || 0
     for (let pageNum = 2; rows.length < total; pageNum++) {
-      const page = await fetchCategoryPage({ pageNum, pageSize: 1000, orderBy: 'sort:desc' })
+      const page = await fetchCategoryPage({ pageNum, pageSize: 1000, orderBy: 'sort:desc,id:desc' })
       if (!page.data?.list?.length) throw new Error('分类列表不完整')
       rows.push(...page.data.list)
     }
@@ -481,21 +482,36 @@ const moveCategory = async (from: number, to: number) => {
   const reordered = [...rows]
   const [moved] = reordered.splice(from, 1)
   reordered.splice(to, 0, moved)
-  // Distinct descending values also resolve pre-existing ties in sort values.
-  const sorted = reordered.map((row, index) => ({ ...row, sort: reordered.length - index }))
   categorySortSaving.value = true
-  allCategories.value = sorted
+  allCategories.value = reordered
   try {
-    for (const row of sorted) {
-      if (rows.find(original => original.id === row.id)?.sort !== row.sort) {
-        await updateCategory(row.id, { sort: row.sort })
+    const response = await moveCategoryOrder(moved.id, {
+      previousId: reordered[to - 1]?.id ?? null,
+      nextId: reordered[to + 1]?.id ?? null,
+    })
+    const result = response.data
+    if (!result?.sorts?.length) throw new Error('缺少分类排序结果')
+    const byId = new Map(reordered.map(row => [row.id, row]))
+    for (const patch of result.sorts) {
+      const row = byId.get(patch.id)
+      if (row) byId.set(patch.id, { ...row, sort: patch.sort })
+    }
+    // A rebalance returns the authoritative order, including concurrent moves elsewhere.
+    if (result.rebalanced) {
+      if (result.sorts.length !== reordered.length || result.sorts.some(row => !byId.has(row.id))) {
+        throw new Error('分类列表已变化')
       }
+      allCategories.value = result.sorts.map(row => byId.get(row.id)!)
+    } else {
+      allCategories.value = reordered.map(row => byId.get(row.id)!)
     }
     ElMessage.success('分类排序已保存')
   } catch {
-    ElMessage.error('排序未完全保存，正在重新加载实际顺序，请重试')
-  } finally {
+    allCategories.value = rows
+    ElMessage.error('排序保存失败或顺序已变化，正在重新加载，请重试')
+    // Also covers a response lost after commit; a failed read disables further moves.
     await fetchCategories()
+  } finally {
     categorySortSaving.value = false
   }
 }
