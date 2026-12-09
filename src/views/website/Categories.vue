@@ -5,7 +5,7 @@
         <p>各端共用一套平铺细分类；名称、排序、封面和数量由后台统一维护。</p>
       </div>
       <div class="header-actions">
-        <el-button v-if="activeTab === 'public'" type="primary" @click="handleAddCategory">
+        <el-button v-if="activeTab === 'public'" type="primary" :disabled="categorySortSaving" @click="handleAddCategory">
           新增分类
         </el-button>
         <el-button v-else-if="activeTab === 'tags'" type="primary" @click="handleAddTag">新增标签</el-button>
@@ -23,12 +23,27 @@
 
     <el-tabs v-model="activeTab" class="category-tabs">
       <el-tab-pane label="分类" name="public">
-        <el-table :data="publicCategories" style="width: 100%" v-loading="categoryLoading">
+        <p class="sort-hint" role="status">{{ categorySortSaving ? '正在保存排序…' : '拖动左侧手柄调整顺序，松开后自动保存；也可聚焦手柄后按 ↑ / ↓ 调整。' }}</p>
+        <el-table :data="publicCategories" row-key="id" style="width: 100%" v-loading="categoryLoading || categorySortSaving"
+          @dragover="handleCategoryDragOver" @drop="handleCategoryDrop">
           <TableActionColumn>
             <template #default="{ row }">
               <el-button type="primary" link @click="handleEditCategory(row)">编辑</el-button>
             </template>
           </TableActionColumn>
+
+          <el-table-column label="拖动" width="64">
+            <template #default="{ row, $index }">
+              <button class="category-drag-handle" type="button"
+                :draggable="!categoryLoading && !categorySortSaving && categoryOrderReady"
+                :disabled="categoryLoading || categorySortSaving || !categoryOrderReady"
+                :aria-label="`调整${publicSeriesName(row)}的排序`"
+                title="拖动排序，或按上下方向键"
+                @dragstart="startCategoryDrag($event, row.id)" @dragend="draggedCategoryId = null"
+                @keydown.up.prevent="moveCategory($index, $index - 1)"
+                @keydown.down.prevent="moveCategory($index, $index + 1)">⠿</button>
+            </template>
+          </el-table-column>
 
           <el-table-column prop="name" label="分类" min-width="180">
             <template #default="{ row }">
@@ -315,6 +330,9 @@ const tagGroups = [
 const activeTab = ref<TabName>('public')
 const allCategories = ref<Category[]>([])
 const categoryLoading = ref(false)
+const categorySortSaving = ref(false)
+const categoryOrderReady = ref(false)
+const draggedCategoryId = ref<number | null>(null)
 const categoryDialogVisible = ref(false)
 const categoryDialogType = ref<'add' | 'edit'>('add')
 const categoryFormRef = ref<FormInstance>()
@@ -400,17 +418,85 @@ const getImageUrl = (img?: any): string => {
 
 const fetchCategories = async () => {
   categoryLoading.value = true
+  categoryOrderReady.value = false
   try {
     const res = await fetchCategoryPage({
       pageNum: 1,
       pageSize: 1000,
       orderBy: 'sort:desc',
     })
-    allCategories.value = res.data?.list || []
+    const rows = [...(res.data?.list || [])]
+    const total = res.data?.total || 0
+    for (let pageNum = 2; rows.length < total; pageNum++) {
+      const page = await fetchCategoryPage({ pageNum, pageSize: 1000, orderBy: 'sort:desc' })
+      if (!page.data?.list?.length) throw new Error('分类列表不完整')
+      rows.push(...page.data.list)
+    }
+    allCategories.value = rows
+    categoryOrderReady.value = true
   } catch {
     ElMessage.error('获取分类列表失败')
   } finally {
     categoryLoading.value = false
+  }
+}
+
+// Use the row's position only within the category table body; ignore headers and empty space.
+const categoryDropIndex = (event: DragEvent) => {
+  const row = (event.target as HTMLElement)?.closest('tbody > tr') as HTMLTableRowElement | null
+  return row ? row.sectionRowIndex : -1
+}
+
+const startCategoryDrag = (event: DragEvent, id: number) => {
+  if (categoryLoading.value || categorySortSaving.value || !categoryOrderReady.value) {
+    event.preventDefault()
+    return
+  }
+  draggedCategoryId.value = id
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(id))
+  }
+}
+
+const handleCategoryDragOver = (event: DragEvent) => {
+  if (draggedCategoryId.value === null || categoryDropIndex(event) < 0 || categorySortSaving.value) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+}
+
+const handleCategoryDrop = (event: DragEvent) => {
+  const from = allCategories.value.findIndex(row => row.id === draggedCategoryId.value)
+  const to = categoryDropIndex(event)
+  draggedCategoryId.value = null
+  if (from < 0 || to < 0) return
+  event.preventDefault()
+  void moveCategory(from, to)
+}
+
+const moveCategory = async (from: number, to: number) => {
+  const rows = allCategories.value
+  if (categoryLoading.value || categorySortSaving.value || !categoryOrderReady.value ||
+      from === to || from < 0 || to < 0 || from >= rows.length || to >= rows.length) return
+  const reordered = [...rows]
+  const [moved] = reordered.splice(from, 1)
+  reordered.splice(to, 0, moved)
+  // Distinct descending values also resolve pre-existing ties in sort values.
+  const sorted = reordered.map((row, index) => ({ ...row, sort: reordered.length - index }))
+  categorySortSaving.value = true
+  allCategories.value = sorted
+  try {
+    for (const row of sorted) {
+      if (rows.find(original => original.id === row.id)?.sort !== row.sort) {
+        await updateCategory(row.id, { sort: row.sort })
+      }
+    }
+    ElMessage.success('分类排序已保存')
+  } catch {
+    ElMessage.error('排序未完全保存，正在重新加载实际顺序，请重试')
+  } finally {
+    await fetchCategories()
+    categorySortSaving.value = false
   }
 }
 
@@ -718,6 +804,26 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.sort-hint {
+  color: #667085;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
+.category-drag-handle {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #667085;
+  font-size: 24px;
+  cursor: grab;
+  padding: 2px 8px;
+}
+
+.category-drag-handle:active { cursor: grabbing; }
+.category-drag-handle:focus-visible { outline: 2px solid var(--el-color-primary); }
+.category-drag-handle:disabled { cursor: not-allowed; opacity: 0.4; }
+
 .categories-container {
   padding: 20px;
 }
