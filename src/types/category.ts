@@ -12,6 +12,9 @@ export interface CategoryCardStyle {
 }
 
 export interface Category {
+  tagId?: number | null
+  displayEnabled?: number
+  tagStatus?: number | null
   cardStyle?: CategoryCardStyle | null
   cardLightImage?: ImageVO | null
   cardDarkImage?: ImageVO | null
@@ -43,10 +46,13 @@ export interface CategoryPageData {
 }
 
 export interface CreateCategoryDto {
+  tagId: number
+  sort?: number
+  isActive?: number
   cardStyle?: CategoryCardStyle
   nameI18n?: Record<string, string>
-  name: string
-  slug: string
+  name?: string
+  slug?: string
   heroId?: number | null
   bannerId?: number | null
 }
@@ -54,6 +60,10 @@ export interface CreateCategoryDto {
 export type ProductTagGroup = 'style' | 'function' | 'scene' | 'seasonal' | 'device' | 'meta' | string
 
 export interface ProductTag {
+  categoryId?: number | null
+  displayEnabled?: boolean
+  associatedCount?: number
+  displayConfig?: Category | null
   nameZh?: string | null
   id: number
   name: string
@@ -68,6 +78,7 @@ export interface ProductTag {
 }
 
 export interface ProductTagPageQuery {
+  displayEnabled?: boolean
   pageNum: number
   pageSize: number
   orderBy?: string
@@ -85,6 +96,8 @@ export interface ProductTagPageData {
 }
 
 export interface ProductTagMutationPayload {
+  displayEnabled?: boolean
+  displayConfig?: Partial<Category>
   nameZh?: string
   name: string
   slug: string

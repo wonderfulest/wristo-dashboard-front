@@ -24,6 +24,7 @@ export interface BundleVO {
 }
 
 export interface Product {
+  tags?: import('./category').ProductTag[]
   /** 数据库主键 ID */
   id?: number
   /** 应用 ID */
@@ -122,6 +123,7 @@ export interface ProductRelease {
 }
 
 export interface ProductPageQuery {
+  tagId?: number
   appId?: number
   pageNum: number
   pageSize: number

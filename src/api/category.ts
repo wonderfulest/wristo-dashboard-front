@@ -72,6 +72,6 @@ export const previewProductTagMerge = (sourceId: number, targetId: number): Prom
   return instance.get(`/admin/product-tags/${sourceId}/merge-preview`, { params: { targetId } })
 }
 
-export const mergeProductTags = (sourceId: number, data: { targetId: number; confirmationToken: string }): Promise<ApiResponse<ProductTagMergePreview>> => {
+export const mergeProductTags = (sourceId: number, data: { targetId: number; confirmationToken: string; displayConfigSource?: string }): Promise<ApiResponse<ProductTagMergePreview>> => {
   return instance.post(`/admin/product-tags/${sourceId}/merge`, data)
 }

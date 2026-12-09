@@ -237,7 +237,7 @@ export const topMenus: TopMenuGroup[] = [
     children: [
       { key: 'app-management', title: '应用管理', icon: 'Grid', children: [
         { key: 'products', title: '应用列表', icon: 'Grid', path: '/products' },
-        { key: 'categories', title: '应用分类', icon: 'FolderOpened', path: '/website/categories' },
+        { key: 'categories', title: '标签管理', icon: 'FolderOpened', path: '/website/categories' },
       ] },
       { key: 'content-operations', title: '内容运营', icon: 'Picture', children: [
         { key: 'app-daily-config', title: '每日一图配置', icon: 'Picture', path: '/products/app-daily/config' },

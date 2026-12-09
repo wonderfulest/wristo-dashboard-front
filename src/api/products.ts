@@ -275,3 +275,7 @@ export const resetGarminAndRepack = (appId: number): Promise<ApiResponse<void>> 
 
 export const publishProductEarly = (appId: number): Promise<ApiResponse<string>> =>
   instance.post(`/admin/products/${appId}/publish-early`)
+
+export const updateProductTags = (appId: number, tagIds: number[]): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}`, {tagIds})
+export const addProductTag = (appId: number, tagId: number): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}/add`, {tagIds:[tagId]})
+export const deleteProductTag = (appId: number, tagId: number): Promise<ApiResponse<Product>> => instance.post(`/admin/products/tags/${appId}/remove`, {tagIds:[tagId]})

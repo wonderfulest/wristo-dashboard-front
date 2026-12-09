@@ -21,10 +21,10 @@
             </el-select>
           </div>
           <div class="filter-field">
-            <span class="filter-label">分类</span>
+            <span class="filter-label">标签</span>
             <el-select
               v-model="selectedCategoryId"
-              placeholder="全部分类" aria-label="分类"
+              placeholder="全部标签" aria-label="标签"
               clearable
               filterable
               class="filter-category-select"
@@ -33,7 +33,7 @@
               <el-option
                 v-for="cat in allCategories"
                 :key="cat.id"
-                :label="cat.name"
+                :label="`${cat.nameZh || cat.name} (${cat.slug})`"
                 :value="cat.id"
               />
             </el-select>
@@ -114,7 +114,7 @@
         <div class="product-actions-group">
           <el-button @click="toggleBatchMode" :disabled="selectedBatchSubmitting">{{ batchMode ? '退出批量操作' : '勾选批量操作' }}</el-button>
           <el-button @click="openTrialDurationDialog">批量修改试用时长</el-button>
-          <el-button @click="bulkCategoryDialogVisible = true">一键管理分类</el-button>
+
           <el-dropdown trigger="click" @command="handleResetAllStoreWeights">
             <el-button :loading="resettingStoreWeights" :disabled="resettingStoreWeights">
               更多操作<el-icon class="more-actions-icon"><ArrowDown /></el-icon>
@@ -222,11 +222,11 @@
         </template>
       </el-table-column> -->
 
-      <el-table-column label="分类" width="220">
+      <el-table-column label="标签" width="220">
         <template #default="{ row }">
           <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px;">
             <el-tag
-              v-for="cat in row.categories"
+              v-for="cat in row.tags"
               :key="cat.id"
               style="margin-right: 2px; margin-bottom: 2px;"
             >
@@ -319,9 +319,9 @@
                 </div>
               </div>
               <div class="product-mobile-categories">
-                <el-tag v-for="cat in row.categories" :key="cat.id" size="small">{{ cat.name }}</el-tag>
+                <el-tag v-for="cat in row.tags" :key="cat.id" size="small">{{ cat.name }}</el-tag>
                 <el-button size="small" type="primary" link :icon="Edit" @click="handleEditCategories(row)">
-                  分类
+                  标签
                 </el-button>
               </div>
             </div>
@@ -371,17 +371,17 @@
         <el-form-item label="操作">
           <el-select v-model="selectedBatchAction">
             <el-option label="修改试用时长" value="trial" />
-            <el-option label="添加分类" value="add-category" />
-            <el-option label="移除分类" value="remove-category" />
+            <el-option label="添加标签" value="add-category" />
+            <el-option label="移除标签" value="remove-category" />
             <el-option label="重置权重为 20" value="weight" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="selectedBatchAction === 'trial'" label="新时长（小时）">
           <el-input-number v-model="selectedTrialLasts" :min="-1" :precision="2" :step="0.25" />
         </el-form-item>
-        <el-form-item v-if="selectedBatchAction.includes('category')" label="分类">
-          <el-select v-model="selectedBatchCategoryId" filterable placeholder="请选择分类">
-            <el-option v-for="cat in assignableCategories" :key="cat.id" :label="cat.name" :value="cat.id" />
+        <el-form-item v-if="selectedBatchAction.includes('category')" label="标签">
+          <el-select v-model="selectedBatchCategoryId" filterable placeholder="请选择标签">
+            <el-option v-for="cat in assignableCategories" :key="cat.id" :label="`${cat.nameZh || cat.name} (${cat.slug})`" :value="cat.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -570,12 +570,13 @@
             inactive-text="禁用"
           />
         </el-form-item>
-        <el-form-item label="分类">
+        <el-form-item label="标签">
           <el-select
-            v-model="form.categories"
+            v-model="form.tags"
             multiple
+            :multiple-limit="20"
             filterable
-            placeholder="请选择分类"
+            placeholder="请选择标签"
             style="width: 100%"
             :clearable="true"
             value-key="id"
@@ -583,7 +584,7 @@
             <el-option
               v-for="cat in assignableCategories"
               :key="cat.id"
-              :label="cat.name"
+              :label="`${cat.nameZh || cat.name} (${cat.slug})`"
               :value="cat"
             />
           </el-select>
@@ -601,24 +602,19 @@
       <AppPointsSettings v-if="pointsAppId && pointsDialogVisible" :app-id="pointsAppId" />
     </el-dialog>
 
-    <!-- 分类编辑对话框 -->
+    <!-- 标签编辑对话框 -->
     <el-dialog
       v-model="categoryDialogVisible"
-      title="编辑产品分类"
+      title="编辑产品标签"
       width="600px"
     >
       <div style="display: flex; gap: 20px;">
         <div style="flex: 1;">
-          <el-checkbox-group v-model="selectedCategoryIds" style="display: flex; flex-direction: column;">
-            <el-checkbox
-              v-for="cat in assignableCategories"
-              :key="cat.id"
-              :label="cat.id"
-              size="large"
-            >
-              {{ cat.name }}
-            </el-checkbox>
-          </el-checkbox-group>
+          <el-select v-model="selectedCategoryIds" multiple :multiple-limit="20" filterable placeholder="搜索、多选标签" style="width:100%">
+            <el-option v-for="tag in allCategories" :key="tag.id" :value="tag.id" :label="`${tag.nameZh || tag.name} (${tag.slug})`" :disabled="tag.status !== 1 && !selectedCategoryIds.includes(tag.id)">
+              {{ tag.nameZh || tag.name }} <small v-if="tag.displayEnabled">分类展示</small><small v-if="tag.status !== 1">已停用</small>
+            </el-option>
+          </el-select>
         </div>
         <div style="flex-shrink: 0; width: 150px;">
           <el-image
@@ -640,49 +636,7 @@
       </template>
     </el-dialog>
 
-    <!-- 所有应用分类管理对话框 -->
-    <el-dialog
-      v-model="bulkCategoryDialogVisible"
-      title="一键管理分类"
-      width="520px"
-    >
-      <el-alert
-        title="此操作作用于所有应用，与当前筛选和分页无关。"
-        type="warning"
-        :closable="false"
-      />
-      <el-select
-        v-model="bulkCategorySelection"
-        filterable
-        placeholder="请选择分类"
-        class="bulk-category-select"
-      >
-        <el-option
-          v-for="cat in assignableCategories"
-          :key="cat.id"
-          :label="`${cat.name} (${cat.slug})`"
-          :value="cat.id"
-        />
-      </el-select>
-      <p v-if="selectedBulkCategory" class="bulk-category-hint">
-        {{
-          `将“${selectedBulkCategory.name}”分类从所有应用中清空，其他分类不受影响。`
-        }}
-      </p>
-      <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="bulkCategoryDialogVisible = false">取消</el-button>
-          <el-button
-            type="danger"
-            :disabled="!selectedBulkCategory"
-            :loading="bulkCategorySubmitting"
-            @click="handleBulkCategoryManagement"
-          >
-            {{ bulkCategoryActionLabel }}
-          </el-button>
-        </span>
-      </template>
-    </el-dialog>
+
 
     <!-- Social Media Share Dialog -->
     <el-dialog
@@ -872,11 +826,11 @@ import { formatDate } from '@/utils/date'
 import { formatProductGoLive } from './productDisplay.mjs'
 import { rebuildOne } from '@/api/watchface-search'
 import { submitCnCatalogProduct } from '@/api/app-management'
-import { publishProductEarly, addProductCategory, deleteProductCategory, createProductPackageTask, resetGarminAndRepack, fetchProductPage, updateProduct, updateProductCategories, toggleProductStatus, transferProductOwner, refreshProductStats, resetAllProductStoreWeights, batchUpdateProductTrialDuration, manageCategoryForAllProducts } from '@/api/products'
+import { publishProductEarly, addProductTag, deleteProductTag, createProductPackageTask, resetGarminAndRepack, fetchProductPage, updateProduct, updateProductTags, toggleProductStatus, transferProductOwner, refreshProductStats, resetAllProductStoreWeights, batchUpdateProductTrialDuration } from '@/api/products'
 import { uploadProductHeroImage } from '@/api/files'
-import { fetchAllCategories } from '@/api/category'
+import { fetchProductTagPage } from '@/api/category'
 import type { Product } from '@/types/product'
-import type { Category } from '@/types/category'
+import type { ProductTag } from '@/types/category'
 import { createTicket } from '@/api/ticket'
 import { useUserStore } from '@/store/user'
 import UserSelect from '@/components/users/UserSelect.vue'
@@ -972,7 +926,7 @@ const submitSelectedBatch = async () => {
     return
   }
   if (action.includes('category') && categoryId == null) {
-    ElMessage.warning('请选择分类')
+    ElMessage.warning('请选择标签')
     return
   }
   const rows = [...selectedProducts.value]
@@ -981,9 +935,9 @@ const submitSelectedBatch = async () => {
   try {
     for (const row of rows) {
       const response = action === 'add-category'
-        ? await addProductCategory(row.appId, categoryId!)
+        ? await addProductTag(row.appId, categoryId!)
         : action === 'remove-category'
-          ? await deleteProductCategory(row.appId, categoryId!)
+          ? await deleteProductTag(row.appId, categoryId!)
           : await updateProduct(row.appId, action === 'trial' ? { trialLasts: duration } : { storeWeight: 20 })
       if (response.code !== 0) throw new Error(response.msg || '请求失败')
       completed++
@@ -1001,8 +955,8 @@ const submitSelectedBatch = async () => {
 const currentPage = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
-const allCategories = ref<Category[]>([])
-const assignableCategories = computed(() => allCategories.value.filter(category => category.slug !== 'whole' && category.isActive === 1))
+const allCategories = ref<ProductTag[]>([])
+const assignableCategories = computed(() => allCategories.value.filter(category => category.slug !== 'whole' && category.status === 1))
 
 // 表单相关
 const dialogVisible = ref(false)
@@ -1028,7 +982,7 @@ const form = ref({
   status: 1,
   download: 0,
   storeWeight: 20,
-  categories: [] as Category[]
+  tags: [] as ProductTag[]
 })
 
 const rules: FormRules = {
@@ -1077,7 +1031,7 @@ const route = useRoute()
 const recentOnline = route.query.online === 'last30'
 const goLivePreset = ref(recentOnline ? 'last30' : '')
 const sortOrder = ref(recentOnline ? 'last_go_live:desc' : 'created_at:desc')
-const selectedCategoryId = ref<number | undefined>(undefined)
+const selectedCategoryId = ref<number | undefined>(Number(route.query.tagId) || undefined)
 const selectedCreatorId = ref<number | undefined>(undefined)
 const selectedStatus = ref<number | undefined>(recentOnline ? 1 : undefined)
 const createdAtRange = ref<[string, string] | null>(null)
@@ -1246,8 +1200,8 @@ const fetchProducts = async () => {
       pageSize: pageSize.value,
       orderBy: sortOrder.value,
       ...appSearchParams(searchName.value),
-      populate: 'user,categories,payment',
-      categoryId: selectedCategoryId.value || undefined,
+      populate: 'user,tags,payment',
+      tagId: selectedCategoryId.value || undefined,
       userId: selectedCreatorId.value || undefined,
       status: selectedStatus.value,
       lastGoLiveStart: goLiveRange ? `${goLiveRange[0]} 00:00:00` : undefined,
@@ -1373,12 +1327,16 @@ const confirmTransferOwner = async () => {
   }
 }
 
-// 获取所有分类
+// 获取所有标签
 const fetchCategories = async () => {
-  const res = await fetchAllCategories()
-  if (res.code === 0 && res.data) {
-    allCategories.value = res.data
+  const collected: ProductTag[] = []
+  for (let page = 1; ; page++) {
+    const res = await fetchProductTagPage({pageNum:page,pageSize:100})
+    if (res.code !== 0 || !res.data) throw new Error('获取标签失败')
+    collected.push(...res.data.list)
+    if (page >= res.data.pages || !res.data.list.length) break
   }
+  allCategories.value = collected
 }
 
 
@@ -1386,7 +1344,7 @@ const fetchCategories = async () => {
 
 // 编辑商品
 const handleEdit = (row: Product) => {
-  form.value = { ...row, paymentMethod: row.payment?.paymentMethod || 'free', lastGoLive: row.lastGoLive || '', price: row.price ?? row.payment?.price ?? 0, storeWeight: row.storeWeight ?? 20, categories: (row.categories || []).filter(c => assignableCategories.value.some(option => option.id === c.id)) } as any
+  form.value = { ...row, paymentMethod: row.payment?.paymentMethod || 'free', lastGoLive: row.lastGoLive || '', price: row.price ?? row.payment?.price ?? 0, storeWeight: row.storeWeight ?? 20, tags: (row.tags || []) } as any
   handlePaymentChange()
   dialogVisible.value = true
 }
@@ -1484,8 +1442,8 @@ const handleSubmit = async () => {
       trialLasts: form.value.trialLasts,
     })
     if (res.code !== 0) throw new Error(res.msg || '更新失败')
-    const categories = await updateProductCategories(form.value.appId, (form.value.categories || []).map(c => c.id))
-    if (categories.code !== 0) throw new Error(categories.msg || '商品已保存，但分类更新失败，请重试')
+    const categories = await updateProductTags(form.value.appId, (form.value.tags || []).map(c => c.id))
+    if (categories.code !== 0) throw new Error(categories.msg || '商品已保存，但标签更新失败，请重试')
     ElMessage.success('更新成功')
     dialogVisible.value = false
     await fetchProducts()
@@ -1584,22 +1542,14 @@ const handleResetGarminAndRepack = async (row: Product) => {
   }
 }
 
-// 分类编辑弹窗
+// 标签编辑弹窗
 const categoryDialogVisible = ref(false)
 const productForCategoryEdit = ref<Product | null>(null)
 const selectedCategoryIds = ref<number[]>([])
-const bulkCategoryDialogVisible = ref(false)
-const bulkCategorySelection = ref<number | undefined>(undefined)
-const bulkCategorySubmitting = ref(false)
-const selectedBulkCategory = computed(() =>
-  assignableCategories.value.find(category => category.id === bulkCategorySelection.value)
-)
-const bulkCategoryActionLabel = computed(() => '清空该分类')
-
-// 分类增删逻辑 - 改为弹窗批量修改
+// 标签增删逻辑 - 改为弹窗批量修改
 const handleEditCategories = (row: Product) => {
   productForCategoryEdit.value = row;
-  selectedCategoryIds.value = (row.categories || []).filter((c: Category) => assignableCategories.value.some(option => option.id === c.id)).map((c: Category) => c.id);
+  selectedCategoryIds.value = (row.tags || []).map((c: ProductTag) => c.id);
   categoryDialogVisible.value = true;
 }
 
@@ -1607,9 +1557,9 @@ const handleConfirmCategoryUpdate = async () => {
   if (!productForCategoryEdit.value) return;
 
   try {
-    const res = await updateProductCategories(productForCategoryEdit.value.appId, selectedCategoryIds.value);
+    const res = await updateProductTags(productForCategoryEdit.value.appId, selectedCategoryIds.value);
     if (res.code === 0) {
-      ElMessage.success('分类更新成功');
+      ElMessage.success('标签更新成功');
       categoryDialogVisible.value = false;
       fetchProducts(); // Refresh the table
     } else {
@@ -1620,38 +1570,7 @@ const handleConfirmCategoryUpdate = async () => {
   }
 }
 
-const handleBulkCategoryManagement = async () => {
-  const category = selectedBulkCategory.value
-  if (!category) return
 
-  const description = `确认从所有应用中清空“${category.name}”分类吗？其他分类不会改变。`
-  try {
-    await ElMessageBox.confirm(description, '确认一键管理分类', {
-      type: 'warning',
-      confirmButtonText: bulkCategoryActionLabel.value,
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-
-  try {
-    bulkCategorySubmitting.value = true
-    const response = await manageCategoryForAllProducts(category.id)
-    if (response.code !== 0) {
-      ElMessage.error(response.msg || '分类批量操作失败')
-      return
-    }
-    ElMessage.success(`${bulkCategoryActionLabel.value}完成，影响 ${response.data ?? 0} 个应用`)
-    bulkCategoryDialogVisible.value = false
-    bulkCategorySelection.value = undefined
-    await fetchProducts()
-  } catch {
-    ElMessage.error('分类批量操作失败')
-  } finally {
-    bulkCategorySubmitting.value = false
-  }
-}
 
 // 切换产品上架/下架状态
 const handleToggleStatus = async (row: Product) => {
