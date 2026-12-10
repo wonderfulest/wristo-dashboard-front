@@ -9,6 +9,12 @@ export type Gender = keyof typeof genders
 export type FollowerRange = keyof typeof followerRanges
 export type CollaborationStatus = keyof typeof collaborationStatuses
 export interface ContactInput {
+  genderConfirmation?: 'unconfirmed' | 'confirmed'; genderConfirmationEvidence?: string; genderConfirmationActor?: string; genderConfirmationAt?: string
+  genderDecision?: 'unconfirmed' | 'confirmed'; genderDecisionEvidence?: string
+  instagramCreatorConfirmation?: 'unconfirmed' | 'confirmed' | 'rejected'; instagramCreatorConfirmationEvidence?: string; instagramCreatorConfirmationActor?: string; instagramCreatorConfirmationAt?: string
+  creatorDecision?: 'unconfirmed' | 'confirmed' | 'rejected'; creatorDecisionEvidence?: string
+  marketingPermission?: 'unknown' | 'granted' | 'denied'; marketingPermissionEvidence?: string; marketingPermissionActor?: string; marketingPermissionAt?: string
+  permissionDecision?: 'unknown' | 'granted' | 'denied'; permissionDecisionEvidence?: string
   id?: string; version?: number; email: string; displayName: string; gender: Gender
   emailStatus: 'pending' | 'verified' | 'invalid'; instagram: string; followerCount?: number
   followerRange: FollowerRange; followersApproximate?: boolean; observedAt?: string
@@ -32,6 +38,8 @@ export interface ContactDetail {
   sources: { source: string; sourceMethod: string; sourceKeyword: string; sourceUrl: string; createdAt: string; actor: string }[]
   collaborations: Collaboration[]
   activities: { content: string; channel: string; createdAt: string; actor: string; type: string }[]
+  segments: { id: string; name: string }[]
+  mailHistory: { id: string; campaignId: string; campaignName: string; status: string; delivered: number; finishedAt?: string }[]
   accountCandidates: { id: string; email: string; nickname: string }[]
   profileId?: string
 }

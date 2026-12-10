@@ -32,7 +32,7 @@
         label="状态"
         min-width="180"
         ><template #default="{ row }">{{
-          pushStatusLabels[row.status] || row.status || '—'
+          row.delivered ? '已投递' : pushStatusLabels[row.status] || row.status || '—'
         }}</template></el-table-column
       ><el-table-column label="开始时间"
         ><template #default="{ row }">{{
@@ -63,8 +63,9 @@
             selected.channel || '—'
           }}</el-descriptions-item
           ><el-descriptions-item label="状态">{{
-            pushStatusLabels[selected.status || ''] || selected.status || '—'
+            selected.delivered ? '已投递' : pushStatusLabels[selected.status || ''] || selected.status || '—'
           }}</el-descriptions-item
+          ><el-descriptions-item v-if="selected.exclusionReason" label="排除原因">{{ exclusionLabels[selected.exclusionReason] || selected.exclusionReason }}</el-descriptions-item
           ><el-descriptions-item label="开始时间">{{
             displayDate(selected.startedAt)
           }}</el-descriptions-item
@@ -77,9 +78,7 @@
         ><el-collapse
           ><el-collapse-item title="高级信息 · 模板变量与关联 ID"
             ><p>
-              模板 #{{ selected.templateId || '—' }} · 用户 #{{
-                selected.userId
-              }}
+              模板 #{{ selected.templateId || '—' }} · {{ selected.contactId ? '联系人 #' + selected.contactId : '用户 #' + (selected.userId ?? '—') }}
             </p>
             <pre>{{ prettyVariables(selected.variables) }}</pre>
           </el-collapse-item></el-collapse
@@ -90,7 +89,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { pushStatusLabels, displayDate } from '@/utils/marketingLabels'
+import { pushStatusLabels, exclusionLabels, displayDate } from '@/utils/marketingLabels'
 function prettyVariables(value?: string) {
   try {
     return JSON.stringify(JSON.parse(value || '{}'), null, 2)

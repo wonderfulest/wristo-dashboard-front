@@ -18,8 +18,9 @@
             <p>{{ segment.description || '暂无描述' }}</p>
             <el-tag :type="segment.status === 1 ? 'success' : 'info'">{{ segment.status === 1 ? '启用' : '停用' }}</el-tag>
           </div>
-          <el-statistic title="客群用户总数" :value="segmentTotal" />
+          <div><el-statistic title="客群成员总数" :value="segmentTotal" /><small v-if="memberCounts">注册用户 {{ memberCounts.registered }} · 外部联系人 {{ memberCounts.external }}</small></div>
         </div>
+        <el-alert v-if="refreshState" :type="refreshState.failed ? 'warning' : 'success'" :closable="false" :title="refreshState.message" />
         <p class="hint">成员基于最近一次客群刷新结果，已删除用户不计入。客群更新时间：{{ formatDateTime(segment.updatedAt) }}</p>
       </el-card>
 
@@ -39,7 +40,9 @@
           <el-button link type="primary" @click="fetchMembers">重试</el-button>
         </el-alert>
         <el-table v-else v-loading="membersLoading" :data="members" :empty-text="appliedKeyword ? '没有匹配的用户' : '该客群暂无用户'">
-          <el-table-column prop="userId" label="用户 ID" min-width="160" />
+          <el-table-column label="身份" width="125"><template #default="{ row }">{{ row.identityType === 'external' ? '外部联系人' : '注册用户' }}</template></el-table-column>
+          <el-table-column label="成员 ID" min-width="180"><template #default="{ row }">{{ row.contactId || row.userId }}</template></el-table-column>
+          <el-table-column label="匹配依据" min-width="190"><template #default="{ row }">{{ row.matchReason ? describeRule(row.matchReason) : '符合注册用户分群规则' }}</template></el-table-column>
           <el-table-column prop="username" label="用户名" min-width="150">
             <template #default="{ row }">{{ row.username || '—' }}</template>
           </el-table-column>
@@ -73,9 +76,18 @@ import { ElMessage } from 'element-plus'
 import { getSegment, pageSegmentMembers, refreshSegment, type SegmentVO, type SegmentMemberVO } from '@/api/segment'
 import { formatDateTime } from '@/utils/date'
 
+function describeRule(value: string) {
+  try {
+    const fields: Record<string, string> = {gender: '性别', gender_confirmation: '性别核验', instagram_creator_confirmation: '创作者核验', instagram_account: 'Instagram 账号'}
+    const rule = JSON.parse(value)
+    return rule.conditions.map((c: {field:string; value?:string}) => (fields[c.field] || c.field) + ' ' + (c.value || '已填写')).join('、') || '符合身份范围'
+  } catch { return value }
+}
 const route = useRoute()
 const segment = ref<SegmentVO | null>(null)
 const members = ref<SegmentMemberVO[]>([])
+const memberCounts = ref<{registered:number;external:number}>()
+const refreshState = ref<{failed:boolean;message:string}>()
 const segmentTotal = ref(0)
 const total = ref(0)
 const pageNum = ref(1)
@@ -102,6 +114,9 @@ async function fetchMembers() {
     if (res.code !== 0 || !res.data) throw new Error(res.msg || '获取客群用户失败')
     members.value = res.data.list
     total.value = res.data.total
+    const state = res.data.meta
+    memberCounts.value = state?.registeredCount == null ? undefined : {registered:Number(state.registeredCount),external:Number(state.externalCount)}
+    refreshState.value = state?.refreshStatus ? {failed: state.refreshStatus === 'failed',message: (state.refreshError || '成员刷新成功') + (state.lastSuccess ? ' · 最近成功 ' + new Date(Number(state.lastSuccess)).toLocaleString() : '')} : undefined
     segmentTotal.value = Number(res.data.meta?.segmentTotal ?? res.data.total)
   } catch {
     if (request !== memberRequest) return

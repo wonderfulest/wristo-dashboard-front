@@ -22,10 +22,20 @@
       <template v-if="detail">
         <div class="heading"><div><h2>{{ contact.displayName || contact.instagram || contact.email }}</h2><p>{{ contact.owner || '待分配负责人' }} · {{ collaborationStatuses[contact.status] || '未联系' }} · {{ currentRound }} · 已完成 {{ contact.completedCount || 0 }} 次合作</p></div><el-button @click="emit('edit', contact)">编辑联系人</el-button></div>
         <el-tabs v-model="tab">
+          <el-tab-pane label="分群与营销邮件" name="campaigns">
+            <el-tag v-for="segment in detail.segments" :key="segment.id">{{ segment.name }}</el-tag>
+            <p v-if="!detail.segments?.length">暂无分群记录</p>
+            <el-table :data="detail.mailHistory" empty-text="暂无营销邮件记录">
+              <el-table-column prop="campaignName" label="活动"/><el-table-column label="结果"><template #default="{ row }">{{ row.delivered ? '已投递' : row.status === 'SUCCESS' ? '邮件服务已接受' : row.status }}</template></el-table-column>
+            </el-table>
+          </el-tab-pane>
           <el-tab-pane label="联系资料" name="profile">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="联系邮箱">{{ contact.email }} <el-tag>{{ emailLabels[contact.emailStatus] }}</el-tag></el-descriptions-item>
               <el-descriptions-item label="性别">{{ genders[contact.gender] || '未知' }}</el-descriptions-item>
+              <el-descriptions-item label="性别核验">{{ contact.genderConfirmation === 'confirmed' ? '已确认' : '未确认' }} <span v-if="contact.genderConfirmationAt"> · {{ contact.genderConfirmationEvidence }} · {{ contact.genderConfirmationActor }} · {{ date(contact.genderConfirmationAt) }}</span></el-descriptions-item>
+              <el-descriptions-item label="Instagram 创作者核验">{{ contact.instagramCreatorConfirmation === 'confirmed' ? '已确认' : contact.instagramCreatorConfirmation === 'rejected' ? '已核实非博主' : '未确认' }} <span v-if="contact.instagramCreatorConfirmationAt"> · {{ contact.instagramCreatorConfirmationEvidence }} · {{ contact.instagramCreatorConfirmationActor }} · {{ date(contact.instagramCreatorConfirmationAt) }}</span></el-descriptions-item>
+              <el-descriptions-item label="营销邮件许可">{{ contact.marketingPermission === 'granted' ? '已授权' : contact.marketingPermission === 'denied' ? '已拒绝' : '未知' }} <span v-if="contact.marketingPermissionAt"> · {{ contact.marketingPermissionEvidence }} · {{ contact.marketingPermissionActor }} · {{ date(contact.marketingPermissionAt) }}</span></el-descriptions-item>
               <el-descriptions-item label="职业">{{ contact.profession || '暂无' }}</el-descriptions-item>
               <el-descriptions-item label="Instagram"><a v-if="contact.instagram" :href="`https://www.instagram.com/${encodeURIComponent(contact.instagram)}/`" target="_blank" rel="noopener noreferrer">@{{ contact.instagram }}</a><span v-else>待补齐</span></el-descriptions-item>
               <el-descriptions-item label="粉丝数量 / 区间">{{ contact.followerCount == null ? '未知' : `${contact.followersApproximate ? '约 ' : ''}${contact.followerCount.toLocaleString()}` }} · {{ followerRanges[contact.followerRange] || '未知' }}</el-descriptions-item>

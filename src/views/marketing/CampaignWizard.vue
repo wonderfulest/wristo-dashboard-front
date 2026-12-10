@@ -103,10 +103,10 @@
           ><el-descriptions-item label="分群人数">{{
             audience.total
           }}</el-descriptions-item
-          ><el-descriptions-item label="有效邮箱">{{
+          ><el-descriptions-item label="可发送邮箱">{{
             audience.valid
           }}</el-descriptions-item
-          ><el-descriptions-item label="无效邮箱">{{
+          ><el-descriptions-item label="其他排除">{{
             audience.invalid
           }}</el-descriptions-item
           ><el-descriptions-item label="重复邮箱">{{
@@ -114,8 +114,9 @@
           }}</el-descriptions-item></el-descriptions
         >
         <p>
-          确认步骤会重新计算当前分群中的有效邮箱并去重。立即或定时一次发送会在确认时固定收件人；周期发送每期重新计算。实际投递还受额度和发送状态影响。
+          确认步骤会重新计算当前分群中的可发送邮箱并去重。所有发送方式均使用确认时的收件人名单。实际投递还受额度和发送状态影响。
         </p>
+        <p v-for="(count, reason) in audience?.exclusions" :key="reason">{{ exclusionLabels[reason] || reason }} · {{ count }}</p>
         <router-link target="_blank" to="/marketing/segments"
           >管理分群资源 ↗</router-link
         >
@@ -181,7 +182,7 @@
                 :key="zone"
                 :value="zone"
                 :label="zone" /></el-select></el-form-item
-          ><small>周期发送每期会使用届时最新的分群成员。</small></template
+          ><small>周期发送每期沿用本次确认的收件人名单。</small></template
         >
       </section>
       <section v-if="step === 4">
@@ -212,18 +213,19 @@
                 ><el-descriptions-item label="当前分群成员">{{
                   confirmation.audience.total
                 }}</el-descriptions-item
-                ><el-descriptions-item label="无效邮箱 / 重复邮箱"
+                ><el-descriptions-item label="其他排除 / 重复邮箱"
                   >{{ confirmation.audience.invalid }} /
                   {{ confirmation.audience.duplicates }}</el-descriptions-item
                 ><el-descriptions-item label="当前有效收件人">{{
                   confirmation.audience.valid
                 }}</el-descriptions-item></el-descriptions
               >
+              <p v-for="(count, reason) in confirmation.audience.exclusions" :key="reason">{{ exclusionLabels[reason] || reason }} · {{ count }}</p>
               <p>
                 人数计算于
                 {{
                   new Date(confirmation.audience.calculatedAt).toLocaleString()
-                }}。单次发送会在确认时固定收件人；周期发送每期重新计算。实际投递仍受额度与发送状态影响。
+                }}。周期及单次发送均使用本次确认的收件人名单。实际投递仍受额度与发送状态影响。
               </p>
               <el-checkbox v-model="accepted"
                 >我已检查邮件、收件人及发送时间，同意启动发送。</el-checkbox
@@ -284,13 +286,8 @@
       width="480px"
       :close-on-click-modal="!testing"
       :show-close="!testing"
-      ><p>使用当前编辑内容，仅发送到下方指定邮箱。不会触发分群发送。</p>
-      <el-input
-        v-model="testEmail"
-        type="email"
-        placeholder="测试收件邮箱"
-        aria-label="测试收件邮箱"
-      /><template #footer
+      ><p>测试邮件将发送到当前登录账号的邮箱，使用当前编辑的内容。已退订或被抑制的邮箱不能接收测试邮件。</p>
+      <template #footer
         ><el-button :disabled="testing" @click="testVisible = false"
           >取消</el-button
         ><el-button type="primary" :loading="testing" @click="sendTest"
@@ -301,6 +298,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { exclusionLabels } from '@/utils/marketingLabels'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -555,20 +553,14 @@ async function activate() {
   }
 }
 const testVisible = ref(false),
-  testEmail = ref(''),
   testing = ref(false)
 async function sendTest() {
   if (testing.value) return
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail.value.trim())) {
-    ElMessage.error('请填写有效测试邮箱')
-    return
-  }
   testing.value = true
   try {
     const result = unwrap(
       await testWorkflow(
         JSON.parse(JSON.stringify(form)),
-        testEmail.value.trim(),
       ),
     )
     ElMessage.info(result || '测试请求已处理，请检查返回状态')

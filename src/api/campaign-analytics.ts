@@ -7,6 +7,9 @@ export interface CampaignAnalytics {
   total: number
   sent: number
   failed: number
+  uncertain: number
+  dailyLimit: number
+  other: number
   rejected: number
   pending: number
   sending: number
