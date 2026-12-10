@@ -7,7 +7,7 @@
       <el-form-item label="本批获取来源"><el-input :disabled="busy" v-model="defaults.source" @input="invalidate" /></el-form-item>
       <el-form-item label="获取方式"><el-input :disabled="busy" v-model="defaults.sourceMethod" @input="invalidate" /></el-form-item>
       <el-form-item label="搜索关键词"><el-input :disabled="busy" v-model="defaults.sourceKeyword" @input="invalidate" /></el-form-item>
-      <el-form-item label="负责人"><el-input :disabled="busy" v-model="defaults.owner" @input="invalidate" /></el-form-item>
+      <el-form-item label="负责人"><el-input disabled placeholder="自动记录当前登录账号" /></el-form-item>
     </el-form>
     <el-button :loading="busy" :disabled="!text.trim()" @click="preview">解析并预览</el-button>
     <template v-if="batch">

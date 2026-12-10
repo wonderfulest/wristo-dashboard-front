@@ -16,7 +16,7 @@
       <TableActionColumn><template #default="{ row }"><el-button size="small" @click="openRow(row)">详情</el-button><el-button v-if="row.contactId" size="small" @click="editRow(row.contactId)">编辑</el-button></template></TableActionColumn>
       <el-table-column label="用户 / 联系人" min-width="250"><template #default="{ row }"><el-button link type="primary" @click="openRow(row)">{{ row.displayName || row.instagram || '未命名' }}</el-button><div class="secondary">{{ row.email || '暂无邮箱' }}</div><el-tag size="small" :type="row.userId ? 'success' : 'info'">{{ row.userId ? '已关联 / 注册用户' : '外部联系人' }}</el-tag></template></el-table-column>
       <el-table-column label="性别" width="80"><template #default="{ row }">{{ genders[row.gender as keyof typeof genders] || '未知' }}</template></el-table-column>
-      <el-table-column label="Instagram" min-width="180"><template #default="{ row }">{{ row.instagram ? `@${row.instagram}` : '暂无' }}</template></el-table-column>
+      <el-table-column label="Instagram" min-width="180"><template #default="{ row }"><el-link v-if="row.instagram" type="primary" :href="`https://www.instagram.com/${encodeURIComponent(row.instagram)}/`" target="_blank" rel="noopener noreferrer">@{{ row.instagram }}</el-link><span v-else>暂无</span></template></el-table-column>
       <el-table-column label="粉丝区间" min-width="180"><template #default="{ row }">{{ followerRanges[row.followerRange as keyof typeof followerRanges] || '未知' }}<div v-if="row.followerCount != null" class="secondary">{{ row.followerCount.toLocaleString() }}</div></template></el-table-column>
       <el-table-column prop="source" label="获取来源" min-width="120" />
       <el-table-column prop="owner" label="负责人" min-width="100" />
