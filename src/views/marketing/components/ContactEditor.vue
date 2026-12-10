@@ -10,12 +10,7 @@
       <el-form-item label="联系邮箱（必填）" required><el-input v-model="form.email" type="email" maxlength="254" /></el-form-item>
       <el-form-item label="显示名"><el-input v-model="form.displayName" maxlength="200" /></el-form-item>
       <el-form-item label="性别"><el-select v-model="form.gender"><el-option v-for="(label, value) in genders" :key="value" :label="label" :value="value" /></el-select></el-form-item>
-      <el-form-item label="联系邮箱核验状态"><el-select v-model="form.emailStatus"><el-option label="待核验" value="pending" /><el-option label="已人工核验" value="verified" /><el-option label="无效" value="invalid" /></el-select></el-form-item>
       <el-form-item label="Instagram 用户名 / 主页链接"><el-input v-model="form.instagram" placeholder="例如 swimbikerunlaura" maxlength="200" /></el-form-item>
-      <el-form-item label="性别核验"><el-select v-model="form.genderDecision" clearable placeholder="保留原记录"><el-option label="未确认" value="unconfirmed" /><el-option label="已确认" value="confirmed" /></el-select></el-form-item>
-      <el-form-item v-if="form.genderDecision" label="性别核验依据" required><el-input v-model="form.genderDecisionEvidence" maxlength="255" /></el-form-item>
-      <el-form-item label="Instagram 创作者核验"><el-select v-model="form.creatorDecision" clearable placeholder="保留原记录"><el-option label="已核实非博主" value="rejected" /><el-option label="未确认" value="unconfirmed" /><el-option label="已确认" value="confirmed" /></el-select></el-form-item>
-      <el-form-item v-if="form.creatorDecision" label="Instagram 创作者核验依据" required><el-input v-model="form.creatorDecisionEvidence" maxlength="255" /></el-form-item>
       <el-form-item label="营销邮件许可"><el-select v-model="form.permissionDecision" clearable placeholder="保留原记录"><el-option label="未知" value="unknown" /><el-option label="已授权" value="granted" /><el-option label="已拒绝" value="denied" /></el-select></el-form-item>
       <el-form-item v-if="form.permissionDecision" label="营销邮件许可依据" required><el-input v-model="form.permissionDecisionEvidence" maxlength="255" /></el-form-item>
       <el-form-item label="职业"><el-input v-model="form.profession" maxlength="200" /></el-form-item>

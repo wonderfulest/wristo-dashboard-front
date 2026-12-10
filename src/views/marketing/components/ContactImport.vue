@@ -20,9 +20,7 @@
         <el-table-column label="邮箱" min-width="220"><template #default="{ row }">{{ row.data?.email || '—' }}</template></el-table-column>
         <el-table-column label="Instagram" min-width="170"><template #default="{ row }">{{ row.data?.instagram || '待补齐' }}</template></el-table-column>
         <el-table-column label="性别" width="75"><template #default="{ row }">{{ genders[row.data?.gender as keyof typeof genders] || '未知' }}</template></el-table-column>
-        <el-table-column label="核验与许可依据" min-width="235"><template #default="{ row }">
-          <div v-if="row.data?.genderDecision">性别 {{ row.data.genderDecision }} · {{ row.data.genderDecisionEvidence }}</div>
-          <div v-if="row.data?.creatorDecision">博主 {{ row.data.creatorDecision }} · {{ row.data.creatorDecisionEvidence }}</div>
+        <el-table-column label="营销许可依据" min-width="235"><template #default="{ row }">
           <div v-if="row.data?.permissionDecision">营销许可 {{ row.data.permissionDecision }} · {{ row.data.permissionDecisionEvidence }}</div>
         </template></el-table-column>
         <el-table-column prop="message" label="校验说明" min-width="260" />

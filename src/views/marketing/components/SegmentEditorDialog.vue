@@ -11,8 +11,8 @@
         <el-button @click="useCreatorPreset">Instagram 女性博主</el-button>
       </el-form-item>
       <el-form-item v-if="!cohortLocked && scope !== 'legacy'" label="身份条件">
-        <p v-if="otherConditions.length">保留 {{ otherConditions.length }} 项其他身份条件，详见完整规则。</p><el-checkbox v-model="female">女性</el-checkbox><el-checkbox v-model="genderConfirmed">性别已确认</el-checkbox>
-        <el-checkbox v-model="creatorConfirmed">创作者已确认</el-checkbox><el-checkbox v-model="hasInstagram">已填写 Instagram</el-checkbox>
+        <p v-if="otherConditions.length">保留 {{ otherConditions.length }} 项其他身份条件，详见完整规则。</p><el-checkbox v-model="female">女性</el-checkbox>
+        <el-checkbox v-model="hasInstagram">已填写 Instagram</el-checkbox>
       </el-form-item>
       <el-form-item v-if="!cohortLocked && scope === 'legacy'" label="规则逻辑">
         <el-radio-group v-model="ruleBuilder.logic">
@@ -152,20 +152,18 @@ const opOptions = [
   { label: 'like', value: 'like' },
 ]
 const otherConditions = ref<Array<{field:string;op:string;value?:string}>>([])
-const scope = ref('legacy'), female = ref(false), genderConfirmed = ref(false), creatorConfirmed = ref(false), hasInstagram = ref(false)
+const scope = ref('legacy'), female = ref(false), hasInstagram = ref(false)
 function useCreatorPreset() {
   otherConditions.value = []
   if (!form.value.name.trim()) form.value.name = 'Instagram 女性博主'
   scope.value = 'external'
-  female.value = genderConfirmed.value = creatorConfirmed.value = hasInstagram.value = true
+  female.value = hasInstagram.value = true
 }
 const generatedRuleJson = computed(() => {
   if (cohortLocked.value) return form.value.ruleExpr || '{}'
   if (scope.value !== 'legacy') {
     const conditions = [...otherConditions.value]
     if (female.value) conditions.push({field:'gender', op:'=', value:'female'})
-    if (genderConfirmed.value) conditions.push({field:'gender_confirmation', op:'=', value:'confirmed'})
-    if (creatorConfirmed.value) conditions.push({field:'instagram_creator_confirmation', op:'=', value:'confirmed'})
     if (hasInstagram.value) conditions.push({field:'instagram_account', op:'exists'})
     return JSON.stringify({version:2, audienceScope:scope.value, logic:'and', conditions})
   }
@@ -199,7 +197,7 @@ const initFromInitial = () => {
 const initRuleBuilder = (expr?: string) => {
   scope.value = 'legacy'
   otherConditions.value = []
-  female.value = genderConfirmed.value = creatorConfirmed.value = hasInstagram.value = false
+  female.value = hasInstagram.value = false
   ruleExtras.value = {}
   try {
     const obj = expr ? JSON.parse(expr) : null
@@ -207,12 +205,10 @@ const initRuleBuilder = (expr?: string) => {
       scope.value = obj.audienceScope
       const has = (field:string, value?:string) => obj.conditions.some((c: {field:string; value?:string}) => c.field === field && c.value === value)
       female.value = has('gender','female')
-      genderConfirmed.value = has('gender_confirmation','confirmed')
-      creatorConfirmed.value = has('instagram_creator_confirmation','confirmed')
       hasInstagram.value = has('instagram_account')
       otherConditions.value = obj.conditions.filter((c:{field:string;op:string;value?:string}) => !(
-        (c.field === 'gender' && c.value === 'female') || (c.field === 'gender_confirmation' && c.value === 'confirmed') ||
-        (c.field === 'instagram_creator_confirmation' && c.value === 'confirmed') || (c.field === 'instagram_account' && c.op === 'exists')
+        (c.field === 'gender' && c.value === 'female') ||
+        (c.field === 'instagram_account' && c.op === 'exists')
       ))
       return
     }

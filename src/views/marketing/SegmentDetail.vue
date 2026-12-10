@@ -78,7 +78,7 @@ import { formatDateTime } from '@/utils/date'
 
 function describeRule(value: string) {
   try {
-    const fields: Record<string, string> = {gender: '性别', gender_confirmation: '性别核验', instagram_creator_confirmation: '创作者核验', instagram_account: 'Instagram 账号'}
+    const fields: Record<string, string> = {gender: '性别', instagram_account: 'Instagram 账号'}
     const rule = JSON.parse(value)
     return rule.conditions.map((c: {field:string; value?:string}) => (fields[c.field] || c.field) + ' ' + (c.value || '已填写')).join('、') || '符合身份范围'
   } catch { return value }
@@ -116,7 +116,7 @@ async function fetchMembers() {
     total.value = res.data.total
     const state = res.data.meta
     memberCounts.value = state?.registeredCount == null ? undefined : {registered:Number(state.registeredCount),external:Number(state.externalCount)}
-    refreshState.value = state?.refreshStatus ? {failed: state.refreshStatus === 'failed',message: (state.refreshError || '成员刷新成功') + (state.lastSuccess ? ' · 最近成功 ' + new Date(Number(state.lastSuccess)).toLocaleString() : '')} : undefined
+    refreshState.value = state?.refreshStatus ? {failed: state.refreshStatus === 'failed',message: (state.refreshError || (state.refreshStatus === 'pending' ? '规则已更新，待刷新成员' : '成员刷新成功')) + (state.lastSuccess ? ' · 最近成功 ' + new Date(Number(state.lastSuccess)).toLocaleString() : '')} : undefined
     segmentTotal.value = Number(res.data.meta?.segmentTotal ?? res.data.total)
   } catch {
     if (request !== memberRequest) return

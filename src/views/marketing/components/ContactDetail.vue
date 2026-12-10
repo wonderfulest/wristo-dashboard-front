@@ -31,10 +31,8 @@
           </el-tab-pane>
           <el-tab-pane label="联系资料" name="profile">
             <el-descriptions :column="1" border>
-              <el-descriptions-item label="联系邮箱">{{ contact.email }} <el-tag>{{ emailLabels[contact.emailStatus] }}</el-tag></el-descriptions-item>
+              <el-descriptions-item label="联系邮箱">{{ contact.email }}</el-descriptions-item>
               <el-descriptions-item label="性别">{{ genders[contact.gender] || '未知' }}</el-descriptions-item>
-              <el-descriptions-item label="性别核验">{{ contact.genderConfirmation === 'confirmed' ? '已确认' : '未确认' }} <span v-if="contact.genderConfirmationAt"> · {{ contact.genderConfirmationEvidence }} · {{ contact.genderConfirmationActor }} · {{ date(contact.genderConfirmationAt) }}</span></el-descriptions-item>
-              <el-descriptions-item label="Instagram 创作者核验">{{ contact.instagramCreatorConfirmation === 'confirmed' ? '已确认' : contact.instagramCreatorConfirmation === 'rejected' ? '已核实非博主' : '未确认' }} <span v-if="contact.instagramCreatorConfirmationAt"> · {{ contact.instagramCreatorConfirmationEvidence }} · {{ contact.instagramCreatorConfirmationActor }} · {{ date(contact.instagramCreatorConfirmationAt) }}</span></el-descriptions-item>
               <el-descriptions-item label="营销邮件许可">{{ contact.marketingPermission === 'granted' ? '已授权' : contact.marketingPermission === 'denied' ? '已拒绝' : '未知' }} <span v-if="contact.marketingPermissionAt"> · {{ contact.marketingPermissionEvidence }} · {{ contact.marketingPermissionActor }} · {{ date(contact.marketingPermissionAt) }}</span></el-descriptions-item>
               <el-descriptions-item label="职业">{{ contact.profession || '暂无' }}</el-descriptions-item>
               <el-descriptions-item label="Instagram"><a v-if="contact.instagram" :href="`https://www.instagram.com/${encodeURIComponent(contact.instagram)}/`" target="_blank" rel="noopener noreferrer">@{{ contact.instagram }}</a><span v-else>待补齐</span></el-descriptions-item>
@@ -110,7 +108,6 @@ const currentRound = computed(() => {
 })
 const activity = ref({ content: '', channel: 'email', nextFollowUpAt: null as string | null })
 const collaboration = ref<Collaboration>({ title: '', status: 'not_contacted', deliverables: '', deliveryUrl: '' })
-const emailLabels = { pending: '待核验', verified: '已人工核验', invalid: '无效' }
 const channelLabels: Record<string, string> = { email: '邮件', instagram: 'Instagram', note: '备注' }
 const date = (value?: string) => value ? formatDateTime(value) : '暂无'
 const safeLink = (value?: string) => { try { const url = new URL(value || ''); return ['http:', 'https:'].includes(url.protocol) ? url.href : undefined } catch { return undefined } }

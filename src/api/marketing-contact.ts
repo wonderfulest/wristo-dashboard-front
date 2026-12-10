@@ -9,14 +9,10 @@ export type Gender = keyof typeof genders
 export type FollowerRange = keyof typeof followerRanges
 export type CollaborationStatus = keyof typeof collaborationStatuses
 export interface ContactInput {
-  genderConfirmation?: 'unconfirmed' | 'confirmed'; genderConfirmationEvidence?: string; genderConfirmationActor?: string; genderConfirmationAt?: string
-  genderDecision?: 'unconfirmed' | 'confirmed'; genderDecisionEvidence?: string
-  instagramCreatorConfirmation?: 'unconfirmed' | 'confirmed' | 'rejected'; instagramCreatorConfirmationEvidence?: string; instagramCreatorConfirmationActor?: string; instagramCreatorConfirmationAt?: string
-  creatorDecision?: 'unconfirmed' | 'confirmed' | 'rejected'; creatorDecisionEvidence?: string
   marketingPermission?: 'unknown' | 'granted' | 'denied'; marketingPermissionEvidence?: string; marketingPermissionActor?: string; marketingPermissionAt?: string
   permissionDecision?: 'unknown' | 'granted' | 'denied'; permissionDecisionEvidence?: string
   id?: string; version?: number; email: string; displayName: string; gender: Gender
-  emailStatus: 'pending' | 'verified' | 'invalid'; instagram: string; followerCount?: number
+  instagram: string; followerCount?: number
   followerRange: FollowerRange; followersApproximate?: boolean; observedAt?: string
   postCount?: number; followingCount?: number; source: string; sourceMethod: string
   sourceKeyword: string; sourceUrl: string; profession: string; notes: string
@@ -64,7 +60,7 @@ export const contactApi = {
   preview: (text: string, defaults: { source: string; sourceMethod: string; sourceKeyword: string; owner: string }) => data<ImportPreview>(instance.post(`${base}/imports/preview`, { text, defaults })),
   confirm: (id: string, input: { lines: number[]; allowSharedEmail: boolean; overwrite: boolean }) => data<ImportResult>(instance.post(`${base}/imports/${id}/confirm`, input))
 }
-export const newContact = (): ContactInput => ({ email: '', displayName: '', gender: 'unknown', emailStatus: 'pending', instagram: '', followerRange: 'unknown', source: 'Instagram', sourceMethod: '人工搜索', sourceKeyword: '', sourceUrl: '', profession: '', notes: '', garminStatus: 'pending', watchModel: '', owner: '' })
+export const newContact = (): ContactInput => ({ email: '', displayName: '', gender: 'unknown', instagram: '', followerRange: 'unknown', source: 'Instagram', sourceMethod: '人工搜索', sourceKeyword: '', sourceUrl: '', profession: '', notes: '', garminStatus: 'pending', watchModel: '', owner: '' })
 export const localDateInput = (value?: string | null): string | undefined => {
   if (!value) return undefined
   const date = new Date(value)
