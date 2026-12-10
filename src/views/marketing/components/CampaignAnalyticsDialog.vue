@@ -8,13 +8,16 @@
         <h3>发送记录</h3>
         <el-descriptions :column="3" border>
           <el-descriptions-item label="推送总数">{{ data.total }}</el-descriptions-item>
-          <el-descriptions-item label="发送成功">{{ data.sent }}</el-descriptions-item>
+          <el-descriptions-item label="邮件服务已接受">{{ data.sent }}</el-descriptions-item>
           <el-descriptions-item label="发送失败">{{ data.failed }}</el-descriptions-item>
           <el-descriptions-item label="待发送">{{ data.pending }}</el-descriptions-item>
           <el-descriptions-item label="发送中">{{ data.sending }}</el-descriptions-item>
+          <el-descriptions-item label="每日额度已用完">{{ data.dailyLimit }}</el-descriptions-item>
+          <el-descriptions-item label="服务接受状态待核查">{{ data.uncertain }}</el-descriptions-item>
+          <el-descriptions-item v-if="data.other" label="其他状态">{{ data.other }}</el-descriptions-item>
           <el-descriptions-item label="已拒绝">{{ data.rejected }}</el-descriptions-item>
         </el-descriptions>
-        <p class="hint">发送成功表示发送服务已接受请求，不代表收件人已收到或阅读。</p>
+        <p class="hint">送达人数根据已收到的投递事件统计。</p>
         <h3>邮件效果</h3>
         <p>已追踪邮件：{{ data.tracked }} / {{ data.total }}（覆盖率 {{ rate(data.tracked, data.total) }}）</p>
         <p>其中已启用 SES 事件追踪的邮件：{{ data.sesTracked }}</p>

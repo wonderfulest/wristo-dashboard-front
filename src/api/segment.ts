@@ -82,7 +82,10 @@ export const deactivateSegment = (id: number): Promise<ApiResponse<SegmentVO>> =
 }
 
 export interface SegmentMemberVO {
-  userId: number
+  identityType?: "registered" | "external"
+  contactId?: string
+  matchReason?: string
+  userId?: number
   username: string
   nickname: string
   email: string

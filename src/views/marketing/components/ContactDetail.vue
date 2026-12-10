@@ -1,13 +1,41 @@
 <template>
-  <el-drawer v-model="visible" title="联系人画像" size="min(960px, 100vw)">
+  <el-drawer v-model="visible" title="联系人画像" :size="drawerWidth">
+    <div
+      class="drawer-resize-handle"
+      role="separator"
+      aria-label="调整联系人抽屉宽度"
+      aria-orientation="vertical"
+      :aria-valuemin="minimumWidth"
+      :aria-valuemax="viewportWidth"
+      :aria-valuenow="drawerWidth"
+      tabindex="0"
+      title="拖动调整宽度，或使用左右方向键"
+      @pointerdown="startResize"
+      @pointermove="resizeDrawer"
+      @pointerup="stopResize"
+      @pointercancel="stopResize"
+      @lostpointercapture="resizeStart = undefined"
+      @keydown.left.prevent="preferredWidth = Math.min(viewportWidth, drawerWidth + 32)"
+      @keydown.right.prevent="preferredWidth = Math.max(minimumWidth, drawerWidth - 32)"
+    />
     <div v-loading="loading">
       <template v-if="detail">
         <div class="heading"><div><h2>{{ contact.displayName || contact.instagram || contact.email }}</h2><p>{{ contact.owner || '待分配负责人' }} · {{ collaborationStatuses[contact.status] || '未联系' }} · {{ currentRound }} · 已完成 {{ contact.completedCount || 0 }} 次合作</p></div><el-button @click="emit('edit', contact)">编辑联系人</el-button></div>
         <el-tabs v-model="tab">
+          <el-tab-pane label="分群与营销邮件" name="campaigns">
+            <el-tag v-for="segment in detail.segments" :key="segment.id">{{ segment.name }}</el-tag>
+            <p v-if="!detail.segments?.length">暂无分群记录</p>
+            <el-table :data="detail.mailHistory" empty-text="暂无营销邮件记录">
+              <el-table-column prop="campaignName" label="活动"/><el-table-column label="结果"><template #default="{ row }">{{ row.delivered ? '已投递' : row.status === 'SUCCESS' ? '邮件服务已接受' : row.status }}</template></el-table-column>
+            </el-table>
+          </el-tab-pane>
           <el-tab-pane label="联系资料" name="profile">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="联系邮箱">{{ contact.email }} <el-tag>{{ emailLabels[contact.emailStatus] }}</el-tag></el-descriptions-item>
               <el-descriptions-item label="性别">{{ genders[contact.gender] || '未知' }}</el-descriptions-item>
+              <el-descriptions-item label="性别核验">{{ contact.genderConfirmation === 'confirmed' ? '已确认' : '未确认' }} <span v-if="contact.genderConfirmationAt"> · {{ contact.genderConfirmationEvidence }} · {{ contact.genderConfirmationActor }} · {{ date(contact.genderConfirmationAt) }}</span></el-descriptions-item>
+              <el-descriptions-item label="Instagram 创作者核验">{{ contact.instagramCreatorConfirmation === 'confirmed' ? '已确认' : contact.instagramCreatorConfirmation === 'rejected' ? '已核实非博主' : '未确认' }} <span v-if="contact.instagramCreatorConfirmationAt"> · {{ contact.instagramCreatorConfirmationEvidence }} · {{ contact.instagramCreatorConfirmationActor }} · {{ date(contact.instagramCreatorConfirmationAt) }}</span></el-descriptions-item>
+              <el-descriptions-item label="营销邮件许可">{{ contact.marketingPermission === 'granted' ? '已授权' : contact.marketingPermission === 'denied' ? '已拒绝' : '未知' }} <span v-if="contact.marketingPermissionAt"> · {{ contact.marketingPermissionEvidence }} · {{ contact.marketingPermissionActor }} · {{ date(contact.marketingPermissionAt) }}</span></el-descriptions-item>
               <el-descriptions-item label="职业">{{ contact.profession || '暂无' }}</el-descriptions-item>
               <el-descriptions-item label="Instagram"><a v-if="contact.instagram" :href="`https://www.instagram.com/${encodeURIComponent(contact.instagram)}/`" target="_blank" rel="noopener noreferrer">@{{ contact.instagram }}</a><span v-else>待补齐</span></el-descriptions-item>
               <el-descriptions-item label="粉丝数量 / 区间">{{ contact.followerCount == null ? '未知' : `${contact.followersApproximate ? '约 ' : ''}${contact.followerCount.toLocaleString()}` }} · {{ followerRanges[contact.followerRange] || '未知' }}</el-descriptions-item>
@@ -43,12 +71,36 @@
   </el-drawer>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDateTime } from '@/utils/date'
 import { contactApi, contactError, localDateInput, genders, followerRanges, collaborationStatuses, type ContactInput, type ContactDetail, type Collaboration } from '@/api/marketing-contact'
 const emit = defineEmits<{ edit: [contact: ContactInput]; changed: []; 'open-profile': [id: string] }>()
 const visible = ref(false), loading = ref(false), saving = ref(false), tab = ref('profile'), detail = ref<ContactDetail>()
+const preferredWidth = ref(960)
+const viewportWidth = ref(window.innerWidth)
+const minimumWidth = computed(() => Math.min(480, viewportWidth.value))
+const drawerWidth = computed(() => Math.min(viewportWidth.value, Math.max(minimumWidth.value, preferredWidth.value)))
+let resizeStart: { pointerId: number; x: number; width: number } | undefined
+function startResize(event: PointerEvent) {
+  if (event.button !== 0) return
+  event.preventDefault()
+  resizeStart = { pointerId: event.pointerId, x: event.clientX, width: drawerWidth.value }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+function resizeDrawer(event: PointerEvent) {
+  if (!resizeStart || event.pointerId !== resizeStart.pointerId) return
+  preferredWidth.value = Math.min(viewportWidth.value, Math.max(minimumWidth.value, resizeStart.width + resizeStart.x - event.clientX))
+}
+function stopResize(event: PointerEvent) {
+  if (!resizeStart || event.pointerId !== resizeStart.pointerId) return
+  resizeStart = undefined
+  const handle = event.currentTarget as HTMLElement
+  if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId)
+}
+const updateViewportWidth = () => { viewportWidth.value = window.innerWidth }
+onMounted(() => window.addEventListener('resize', updateViewportWidth))
+onBeforeUnmount(() => window.removeEventListener('resize', updateViewportWidth))
 const contact = computed(() => detail.value!.contact)
 const currentId = ref(''), collaborationVisible = ref(false), manualUserId = ref('')
 const roundLabel = (round: number) => round <= 1 ? '首次合作' : round === 2 ? '第二次合作' : '第三次及以上合作'
@@ -79,6 +131,10 @@ async function saveCollaboration() { if (!collaboration.value.title.trim()) retu
 defineExpose({ open, reload, currentId })
 </script>
 <style scoped>
+.drawer-resize-handle { position: absolute; inset: 0 auto 0 0; width: 8px; z-index: 10; cursor: ew-resize; touch-action: none; user-select: none; }
+.drawer-resize-handle::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--el-border-color-light); transition: background-color .15s; }
+.drawer-resize-handle:hover::after, .drawer-resize-handle:focus-visible::after { background: var(--el-color-primary); }
+.drawer-resize-handle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h2 { margin: 0; font-size: 22px; } h3 { font-size: 16px; }
 p, .secondary { color: var(--el-text-color-secondary); line-height: 1.7; }

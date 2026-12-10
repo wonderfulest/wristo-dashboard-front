@@ -78,12 +78,15 @@ export interface PromotionItemDTO {
 
 export type CampaignPushChannel = 'SES' | 'ZOHO'
 
-export type CampaignPushStatus = 'DRAFT' | 'SENDING' | 'SUCCESS' | 'FAILED' | 'REJECTED' | 'SKIPPED_DAILY_LIMIT'
+export type CampaignPushStatus = 'DRAFT' | 'SENDING' | 'SUCCESS' | 'FAILED' | 'UNCERTAIN' | 'REJECTED' | 'SKIPPED_DAILY_LIMIT'
 
 export interface CampaignPushVO {
   id: number
   campaignId: number
-  userId: number
+  userId?: number
+  contactId?: string
+  delivered?: boolean
+  exclusionReason?: string
   channel?: CampaignPushChannel
   templateId?: number
   email?: string

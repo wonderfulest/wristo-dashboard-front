@@ -36,6 +36,7 @@ export interface WorkflowPreflight {
   mail: MailPreview
   audience: {
     total: number
+    exclusions?: Record<string,number>
     invalid: number
     duplicates: number
     valid: number
@@ -74,7 +75,7 @@ export const workflowRuns = (
 ): Promise<ApiResponse<CampaignPlanRun[]>> => instance.get(`${base}/${id}/runs`)
 export const testWorkflow = (
   payload: WorkflowPayload,
-  toEmail: string,
+  toEmail?: string,
 ): Promise<ApiResponse<string>> =>
   instance.post(`${base}/test-send`, { payload, toEmail })
 export function unwrap<T>(r: ApiResponse<T>): T {

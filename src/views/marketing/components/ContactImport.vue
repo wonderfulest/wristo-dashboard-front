@@ -7,11 +7,12 @@
       <el-form-item label="本批获取来源"><el-input :disabled="busy" v-model="defaults.source" @input="invalidate" /></el-form-item>
       <el-form-item label="获取方式"><el-input :disabled="busy" v-model="defaults.sourceMethod" @input="invalidate" /></el-form-item>
       <el-form-item label="搜索关键词"><el-input :disabled="busy" v-model="defaults.sourceKeyword" @input="invalidate" /></el-form-item>
-      <el-form-item label="负责人"><el-input :disabled="busy" v-model="defaults.owner" @input="invalidate" /></el-form-item>
+      <el-form-item label="负责人"><el-input disabled placeholder="自动记录当前登录账号" /></el-form-item>
     </el-form>
     <el-button :loading="busy" :disabled="!text.trim()" @click="preview">解析并预览</el-button>
     <template v-if="batch">
       <p>选择需要导入的行。错误与批内重复行不可选择；不同非空值的更新需勾选覆盖确认。空值不会覆盖已有资料。</p>
+      <p>共 {{ batch.rows.length }} 行，可选 {{ batch.rows.filter(selectable).length }} 行。<el-button v-if="errors.length" link @click="downloadErrors">下载错误 CSV（{{ errors.length }} 行）</el-button></p>
       <el-table :data="batch.rows" max-height="340" @selection-change="selectRows">
         <el-table-column type="selection" :selectable="selectable" width="48" />
         <el-table-column prop="line" label="行号" width="65" />
@@ -19,6 +20,11 @@
         <el-table-column label="邮箱" min-width="220"><template #default="{ row }">{{ row.data?.email || '—' }}</template></el-table-column>
         <el-table-column label="Instagram" min-width="170"><template #default="{ row }">{{ row.data?.instagram || '待补齐' }}</template></el-table-column>
         <el-table-column label="性别" width="75"><template #default="{ row }">{{ genders[row.data?.gender as keyof typeof genders] || '未知' }}</template></el-table-column>
+        <el-table-column label="核验与许可依据" min-width="235"><template #default="{ row }">
+          <div v-if="row.data?.genderDecision">性别 {{ row.data.genderDecision }} · {{ row.data.genderDecisionEvidence }}</div>
+          <div v-if="row.data?.creatorDecision">博主 {{ row.data.creatorDecision }} · {{ row.data.creatorDecisionEvidence }}</div>
+          <div v-if="row.data?.permissionDecision">营销许可 {{ row.data.permissionDecision }} · {{ row.data.permissionDecisionEvidence }}</div>
+        </template></el-table-column>
         <el-table-column prop="message" label="校验说明" min-width="260" />
       </el-table>
       <div class="confirm-options"><el-checkbox v-model="allowSharedEmail">允许不同联系人共用同一邮箱</el-checkbox><el-checkbox v-model="overwrite">确认覆盖预览中提示的非空字段差异</el-checkbox></div>
@@ -26,6 +32,7 @@
     </template>
     <template v-if="result">
       <el-alert :title="`导入完成：成功 ${result.rows.filter(r => r.status === 'success').length} 行`" :type="result.rows.some(r => r.status === 'error') ? 'warning' : 'success'" :closable="false" />
+      <p>新增 {{ result.rows.filter(r => r.status === 'success' && r.message === '已新增').length }}，更新 {{ result.rows.filter(r => r.status === 'success' && r.message === '已更新').length }}，失败 {{ result.rows.filter(r => r.status === 'error').length }}，未提交 {{ (batch?.rows.length || 0) - result.rows.length }}。</p>
       <el-button v-if="result.rows.some(r => r.status === 'error')" :loading="busy" @click="retryFailed">重试失败行</el-button>
       <el-table :data="result.rows" max-height="260"><el-table-column prop="line" label="行号" width="75" /><el-table-column label="结果" width="100"><template #default="{ row }">{{ resultLabels[row.status as keyof typeof resultLabels] }}</template></el-table-column><el-table-column prop="message" label="说明" /></el-table>
     </template>
@@ -33,7 +40,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { contactApi, contactError, genders, type ImportPreview, type ImportResult, type ImportRow } from '@/api/marketing-contact'
 const emit = defineEmits<{ imported: [] }>()
@@ -49,6 +56,29 @@ const open = () => { visible.value = true }
 const useExample = () => { text.value = '邮箱,Instagram账号,显示名,性别,粉丝数\nlaura@example.com,swimbikerunlaura,Laura,未知,18358'; invalidate() }
 const selectable = (row: ImportRow) => row.action !== 'error' && row.action !== 'duplicate'
 const selectRows = (rows: ImportRow[]) => { selected.value = rows }
+const errors = computed(() => [
+  ...(batch.value?.rows.filter(row => !selectable(row)) || []),
+  ...(result.value?.rows.filter(row => row.status === 'error') || [])
+].sort((a, b) => a.line - b.line))
+function downloadErrors() {
+  const byLine = new Map(batch.value?.rows.map(row => [row.line, row.data]))
+  const fields = new Set<string>(['email'])
+  for (const row of errors.value) Object.keys(byLine.get(row.line) || {}).filter(key => key !== 'emailNormalized').forEach(key => fields.add(key))
+  const rows = errors.value.map(row => {
+    const values = new Map(Object.entries(byLine.get(row.line) || {}))
+    return [String(row.line), row.message, ...Array.from(fields, key => String(values.get(key) ?? ''))]
+  })
+  const csv = [['行号', '错误原因', ...fields], ...rows].map(row => row.map(value => {
+    const safe = /^[=+@\-\t\r]/.test(value) ? "'" + value : value
+    return '"' + safe.replace(/"/g, '""') + '"'
+  }).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'contact-import-errors.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 async function preview() {
   busy.value = true; invalidate()
   const version = previewVersion
