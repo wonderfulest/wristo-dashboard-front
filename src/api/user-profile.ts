@@ -59,7 +59,7 @@ export const updateUserProfile = (id: number, data: UserProfileUpdateDTO): Promi
   return instance.post(`/admin/user-profile/update/${id}`, data)
 }
 
-export const getUserProfile = (id: number): Promise<ApiResponse<UserProfileVO>> => {
+export const getUserProfile = (id: number | string): Promise<ApiResponse<UserProfileVO>> => {
   return instance.get(`/admin/user-profile/${id}`)
 }
 

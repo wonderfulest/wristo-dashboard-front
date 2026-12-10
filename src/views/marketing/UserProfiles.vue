@@ -4,7 +4,7 @@
     <div class="page-header">
       <div>
         <h2>用户画像</h2>
-        <p>查看用户资料、登录活跃、购买与激活记录，为人群筛选提供依据。</p>
+        <p>管理用户与外部联系人资料、社交来源和合作跟进，查看已关联账号的消费与设备画像。</p>
       </div>
       <div>
         <el-button :loading="refreshing" :disabled="refreshing" @click="handleRefresh">刷新全部画像</el-button>
@@ -13,88 +13,15 @@
     </div>
 
     <el-alert v-if="refreshMessage" :title="refreshMessage" :type="refreshFailed ? 'warning' : 'success'" :closable="false" show-icon />
-    <ListSearchPanel>
-      <div class="list-search-field">
-        <span class="list-search-label">用户 ID</span>
-        <el-input v-model="userIdInput" aria-label="用户 ID" placeholder="精确匹配用户 ID" clearable @keyup.enter="handleSearch" />
-      </div>
-      <template #query>
-        <el-button type="primary" @click="handleSearch">查询</el-button>
-        <el-button @click="handleReset">重置</el-button>
-      </template>
-    </ListSearchPanel>
-
-    <div class="list-caption">
-      <span>符合条件的画像 <strong>{{ total }}</strong> 条</span>
-      <span>行为数据以最近同步结果为准；暂无表示未记录。</span>
-    </div>
-    <el-table ref="tableRef" v-loading="loading" :data="list" row-key="id" :default-sort="{ prop: 'id', order: 'descending' }" @sort-change="handleSortChange">
-      <TableActionColumn>
-        <template #default="{ row }">
-          <el-button size="small" @click="openDetail(row)">详情</el-button>
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该画像吗？" @confirm="doDelete(row)">
-            <template #reference><el-button size="small" type="danger">删除</el-button></template>
-          </el-popconfirm>
-        </template>
-      </TableActionColumn>
-      <el-table-column prop="userId" label="用户 ID" min-width="150" sortable="custom">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">{{ row.userId ?? '暂无' }}</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="用户资料" min-width="250">
-        <template #default="{ row }">
-          <div class="account-cell">
-            <el-avatar :size="36" :src="row.avatar || undefined">{{ (row.nickname || row.username || '用户').slice(0, 1) }}</el-avatar>
-            <div><el-button link type="primary" @click="openDetail(row)">{{ row.nickname || row.username || '暂无昵称' }}</el-button><div class="secondary">{{ row.email || '暂无邮箱' }}</div></div>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="最近登录" min-width="185">
-        <template #default="{ row }">{{ dateTime(row.lastLoginTime) }}<div class="secondary">{{ loginRecency(row.lastLoginTime) }}</div></template>
-      </el-table-column>
-      <el-table-column prop="country" label="国家" min-width="110">
-        <template #default="{ row }">{{ row.country || '暂无' }}</template>
-      </el-table-column>
-      <el-table-column prop="watchModel" label="设备名称" min-width="175" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.watchModelName || (row.watchModel ? '未知设备' : '暂无') }}</template>
-      </el-table-column>
-      <el-table-column prop="purchaseCount" label="购买次数" min-width="120" sortable="custom">
-        <template #default="{ row }"><strong>{{ row.purchaseCount ?? '暂无' }}</strong></template>
-      </el-table-column>
-      <el-table-column prop="trialCount" label="试用次数" min-width="120" sortable="custom">
-        <template #default="{ row }">{{ row.trialCount ?? '暂无' }}</template>
-      </el-table-column>
-      <el-table-column prop="lastPurchaseTime" label="最近购买时间" min-width="185" sortable="custom">
-        <template #default="{ row }">{{ dateTime(row.lastPurchaseTime) }}</template>
-      </el-table-column>
-      <el-table-column label="套餐" min-width="115">
-        <template #default="{ row }"><el-tag :type="row.hasBundle === 1 ? 'success' : 'info'">{{ bundleLabel(row.hasBundle) }}</el-tag></template>
-      </el-table-column>
-      <el-table-column label="购买分类" min-width="180">
-        <template #default="{ row }">
-          <div class="tags" v-if="categories(row.purchaseCategories).length">
-            <el-tag v-for="category in categories(row.purchaseCategories).slice(0, 2)" :key="category" type="info">{{ category }}</el-tag>
-            <el-button v-if="categories(row.purchaseCategories).length > 2" link type="primary" @click="openDetail(row)">查看全部</el-button>
-          </div>
-          <span v-else class="secondary">暂无</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="updatedAt" label="画像更新时间" min-width="185" sortable="custom">
-        <template #default="{ row }">{{ dateTime(row.updatedAt) }}</template>
-      </el-table-column>
-      <template #empty><el-empty description="暂无符合条件的用户画像" /></template>
-    </el-table>
-    <div class="pagination-bar">
-      <el-pagination background layout="total, sizes, prev, pager, next, jumper" :current-page="query.pageNum" :page-size="query.pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" @current-change="handlePageChange" @size-change="handleSizeChange" />
-    </div>
+    <MarketingContacts ref="contacts" @open-profile="openProfileById" />
 
     <el-drawer v-model="detailVisible" title="用户画像详情" size="min(960px, 100vw)">
       <template v-if="selected">
         <div class="detail-heading">
           <h2>{{ selected.nickname || selected.username || '用户' }} · {{ selected.userId ?? '暂无' }}</h2>
           <span class="secondary">更新于 {{ dateTime(selected.updatedAt) }}</span>
+          <el-button @click="openEdit(selected)">编辑基础资料</el-button>
+          <el-popconfirm title="确定删除此账号的行为画像吗？联系人和合作历史会保留。" @confirm="deleteProfile(selected)"><template #reference><el-button type="danger">删除画像</el-button></template></el-popconfirm>
         </div>
         <h3>个人信息与登录活跃</h3>
         <el-descriptions :column="1" border>
@@ -151,11 +78,10 @@ import UserContentPreferences from './components/UserContentPreferences.vue'
 import UserProfileRecords from './components/UserProfileRecords.vue'
 import { loginRecency } from './components/userProfileDisplay.mjs'
 import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
-import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
-import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { ref, onMounted } from 'vue'
+import MarketingContacts from './components/MarketingContacts.vue'
+import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { refreshAllUserProfiles, pageUserProfiles, createUserProfile, updateUserProfile, deleteUserProfile, type UserProfileVO, type UserProfileUpdateDTO, type UserProfilePageQueryDTO } from '@/api/user-profile'
+import { refreshAllUserProfiles, getUserProfile, deleteUserProfile, createUserProfile, updateUserProfile, type UserProfileVO, type UserProfileUpdateDTO } from '@/api/user-profile'
 import { formatDateTime, formatDate } from '@/utils/date'
 
 const refreshing = ref(false)
@@ -180,18 +106,13 @@ const handleRefresh = async () => {
     refreshMessage.value = `${error instanceof Error ? error.message : '画像重算请求失败'}。若连接中断，服务端可能仍在处理，请稍后查询确认。`
   } finally { refreshing.value = false }
 }
-const loading = ref(false)
+const contacts = ref<InstanceType<typeof MarketingContacts>>()
 const saving = ref(false)
-const list = ref<UserProfileVO[]>([])
-const total = ref(0)
 const dialogVisible = ref(false)
 const detailVisible = ref(false)
 const selected = ref<UserProfileVO>()
 const currentId = ref<number | null>(null)
-const userIdInput = ref('')
 const formUserId = ref('')
-const tableRef = ref()
-const query = ref<UserProfilePageQueryDTO>({ pageNum: 1, pageSize: 10, orderBy: 'id desc' })
 const form = ref<UserProfileUpdateDTO>({})
 const dateTime = (value?: string) => value ? formatDateTime(value) : '暂无'
 const bundleLabel = (value?: number) => value === 1 ? '持有套餐' : value === 0 ? '未持有套餐' : '暂无'
@@ -210,42 +131,25 @@ const parseUserId = (value: string) => {
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0 ? id : undefined
 }
-let requestVersion = 0
-const fetchPage = async () => {
-  const version = ++requestVersion
-  loading.value = true
+const fetchPage = async () => { await contacts.value?.reload() }
+let profileRequestVersion = 0
+const openProfileById = async (id: string) => {
+  const version = ++profileRequestVersion
   try {
-    const res = await pageUserProfiles({ ...query.value })
-    if (version !== requestVersion) return
-    if (res.code !== 0 || !res.data) throw new Error(res.msg || '获取用户画像失败')
-    list.value = res.data.list
-    total.value = res.data.total
-  } catch (error) {
-    if (version !== requestVersion) return
-    list.value = []
-    total.value = 0
-    ElMessage.error(error instanceof Error ? error.message : '获取用户画像失败')
-  } finally { if (version === requestVersion) loading.value = false }
+    const res = await getUserProfile(id)
+    if (version !== profileRequestVersion) return
+    if (res.code !== 0 || !res.data) throw new Error(res.msg || '获取画像失败')
+    openDetail(res.data)
+  } catch (error) { if (version === profileRequestVersion) ElMessage.error(error instanceof Error ? error.message : '获取画像失败') }
 }
-const handleSearch = () => {
-  const userId = parseUserId(userIdInput.value)
-  if (userIdInput.value.trim() && userId === undefined) return ElMessage.warning('请输入有效的用户 ID')
-  query.value.userId = userId
-  query.value.pageNum = 1
-  fetchPage()
-}
-const handleReset = () => {
-  userIdInput.value = ''
-  query.value = { pageNum: 1, pageSize: query.value.pageSize, orderBy: 'id desc' }
-  tableRef.value?.clearSort()
-  fetchPage()
-}
-const handlePageChange = (page: number) => { query.value.pageNum = page; fetchPage() }
-const handleSizeChange = (size: number) => { query.value.pageSize = size; query.value.pageNum = 1; fetchPage() }
-const handleSortChange = ({ prop, order }: { prop: string; order: string | null }) => {
-  query.value.orderBy = prop && order ? `${prop} ${order === 'ascending' ? 'asc' : 'desc'}` : 'id desc'
-  query.value.pageNum = 1
-  fetchPage()
+const deleteProfile = async (row: UserProfileVO) => {
+  try {
+    const response = await deleteUserProfile(row.id)
+    if (response.code !== 0) throw new Error(response.msg || '删除失败')
+    detailVisible.value = false
+    ElMessage.success('画像已删除')
+    await fetchPage()
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '删除失败') }
 }
 const openDetail = (row: UserProfileVO) => { selected.value = row; detailVisible.value = true }
 const openCreate = () => { currentId.value = null; formUserId.value = ''; form.value = {}; dialogVisible.value = true }
@@ -268,16 +172,6 @@ const handleSave = async () => {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败') }
   finally { saving.value = false }
 }
-const doDelete = async (row: UserProfileVO) => {
-  try {
-    const res = await deleteUserProfile(row.id)
-    if (res.code !== 0) throw new Error(res.msg || '删除失败')
-    ElMessage.success('删除成功')
-    if (list.value.length === 1 && (query.value.pageNum || 1) > 1) query.value.pageNum!--
-    await fetchPage()
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '删除失败') }
-}
-onMounted(fetchPage)
 </script>
 
 <style scoped>
