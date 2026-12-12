@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { loadGamePayments, createGameProducts, updateGamePayments, type GamePayment } from '@/api/games'
+import { loadGamePayments, createGameProduct, createGameProducts, updateGamePayments, type GamePayment } from '@/api/games'
 
 const open = ref(false)
 const busy = ref(false)
@@ -31,11 +31,16 @@ async function run(action: typeof loadGamePayments) {
     busy.value = false
   }
 }
-async function provision() {
-  const result = await ElMessageBox.prompt('请输入商品归属用户 ID。只为尚未关联的游戏创建 WPay 商品，默认价格为 $1.99 或 $2.99。', '批量分配应用 ID', {
-    inputPattern: /^[1-9]\d{0,14}$/, inputErrorMessage: '请填写有效的用户 ID'
-  }).catch(() => null)
-  if (result) await run(() => createGameProducts(Number(result.value)))
+async function provision(row?: GamePayment) {
+  const scope = row ? `仅为「${row.name}」` : '为所有尚未关联的游戏'
+  const result = await ElMessageBox.prompt(
+    `${scope}创建 WPay 商品，默认价格为 $1.99 或 $2.99。商品归属用户 ID 默认为 1（Wristo Admin · admin@wristo.io）。`,
+    row ? '分配应用 ID' : '批量分配应用 ID',
+    { inputValue: '1', inputPattern: /^[1-9]\d{0,14}$/, inputErrorMessage: '请填写有效的用户 ID' }
+  ).catch(() => null)
+  if (!result) return
+  const owner = Number(result.value)
+  await run(() => row ? createGameProduct(owner, row.gameKey) : createGameProducts(owner))
 }
 async function save() {
   const keys = selected.value.map(row => row.gameKey)
@@ -55,7 +60,7 @@ async function save() {
   <el-dialog v-model="open" title="小游戏支付管理" width="min(1100px, 95vw)" append-to-body>
     <div v-loading="busy">
       <el-space wrap>
-        <el-button :disabled="!rows.some(row => !row.appId)" @click="provision">分配缺失的应用 ID</el-button>
+        <el-button :disabled="!rows.some(row => !row.appId)" @click="provision()">批量分配全部缺失的应用 ID</el-button>
         <span>美元价格（0 免费）</span>
         <el-input-number v-model="price" :min="0" :precision="2" :step="1" />
         <el-switch v-model="timed" active-text="秒" inactive-text="局" @change="limit = timed ? 1800 : 5" />
@@ -65,7 +70,12 @@ async function save() {
       <el-table :data="rows" max-height="55vh" @selection-change="select">
         <el-table-column type="selection" :selectable="(row: GamePayment) => !!row.appId" />
         <el-table-column label="游戏" prop="name" min-width="155" />
-        <el-table-column label="应用 ID" prop="appId" />
+        <el-table-column label="应用 ID" min-width="100">
+          <template #default="{ row }">
+            <span v-if="row.appId">{{ row.appId }}</span>
+            <el-button v-else link type="primary" @click="provision(row)">单独分配</el-button>
+          </template>
+        </el-table-column>
         <el-table-column label="价格"><template #default="{row}">{{ !row.appId ? '待分配' : Number(row.price) ? '$'+row.price : '免费' }}</template></el-table-column>
         <el-table-column label="试玩"><template #default="{row}">{{ row.trialLimit }} {{ row.timed ? '秒' : '局' }}</template></el-table-column>
         <el-table-column label="成功订单" prop="orders" />
