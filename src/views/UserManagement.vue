@@ -99,8 +99,8 @@
       <el-table-column label="登录标签" min-width="200">
         <template #default="{ row }">
           <div class="login-tags">
-            <el-tag v-if="row.iosAppLoggedIn" size="small">iOS App 已登录</el-tag>
-            <el-tag v-if="row.androidAppLoggedIn" size="small" type="success">Android App 已登录</el-tag>
+            <el-tag v-if="row.iosAppLoggedIn" size="small">ios</el-tag>
+            <el-tag v-if="row.androidAppLoggedIn" size="small" type="success">android</el-tag>
             <span v-if="!row.iosAppLoggedIn && !row.androidAppLoggedIn">—</span>
           </div>
         </template>
