@@ -78,6 +78,7 @@
 <el-button text @click="applyFilters({status:1})" v-if="route.query.overview !== '1'">未禁用</el-button>
 <el-button text @click="applyFilters({status:0})" v-if="route.query.overview !== '1'">已禁用</el-button>
 </ListToolbar>
+<UserProfileDrawer ref="profileDrawer" />
 <el-drawer title="用户详情" :model-value="!!detail" size="min(620px,100vw)" @close="detail=undefined">
 <UserSummary v-if="detail" :user="detail" :roles="roleFormatter(detail)" :source="registrationSourceLabels[detail.registrationSource||'']" :method="registrationMethodLabels[detail.registrationMethod||'']"/>
 </el-drawer>
@@ -85,7 +86,7 @@
     <el-table :data="users" :size="prefs.density" :data-density="prefs.density" style="width: 100%" v-loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
       <TableActionColumn>
         <template #default="scope">
-          <el-button tag="a" size="small" :href="router.resolve({ path: '/marketing/user-profiles', query: { userId: scope.row.id } }).href" target="_blank" rel="noopener noreferrer">打开画像</el-button>
+          <el-button size="small" @click="profileDrawer?.openByUserId(scope.row.id)">打开画像</el-button>
           <el-button size="small" :disabled="scope.row.isDeleted === '1'" @click="handleEdit(scope.row)">编辑</el-button>
         </template>
       </TableActionColumn>
@@ -221,6 +222,8 @@
 import ListToolbar from '@/components/common/ListToolbar.vue'
 import {useListView} from '@/composables/useListView'
 import UserSummary from '@/components/users/UserSummary.vue'
+import UserProfileDrawer from './marketing/components/UserProfileDrawer.vue'
+const profileDrawer = ref<InstanceType<typeof UserProfileDrawer>>()
 const detail=ref<UserInfo>()
 const {prefs,columns,visible:visibleColumn}=useListView('users',['用户名', '昵称', '邮箱', '登录标签', '购买应用数量', '激活数量', '注册时间（北京时间）', '最后登录（北京时间）', '注册入口', '注册方式', '角色', '会员身份', '系统禁用', '用户删除'])
 
