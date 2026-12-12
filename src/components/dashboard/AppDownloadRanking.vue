@@ -29,6 +29,8 @@
                 :src="row.app.garminImageUrl"
                 :alt="row.app?.name || `App #${row.appId}`"
                 class="app-thumb"
+                @mouseenter="showPreview"
+                @mouseleave="preview = null"
               />
               </a>
               <div class="app-info">
@@ -46,6 +48,16 @@
         <el-table-column label="回流占比" width="110" align="right"><template #default="{ row }">{{ row.downloadCount ? (row.repeatDownloadCount / row.downloadCount * 100).toFixed(1) + '%' : '—' }}</template></el-table-column>
       </el-table>
     </div>
+
+    <Teleport to="body">
+      <img
+        v-if="preview"
+        class="ranking-preview"
+        :src="preview.src"
+        :style="{ '--anchor-x': preview.left + 'px', '--anchor-y': preview.centerY + 'px' }"
+        alt=""
+      />
+    </Teleport>
 
     <div class="table-footer">
       <el-pagination
@@ -79,7 +91,20 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 
+const preview = ref<{ src: string; left: number; centerY: number } | null>(null)
+
+function showPreview(event: MouseEvent) {
+  const image = event.currentTarget as HTMLImageElement
+  const rect = image.getBoundingClientRect()
+  preview.value = {
+    src: image.src,
+    left: rect.right + 16,
+    centerY: rect.top + rect.height / 2,
+  }
+}
+
 const fetchPage = async () => {
+  preview.value = null
   const id = ++requestId
   try {
     loading.value = true
@@ -133,9 +158,21 @@ watch(() => [props.filter.startDate, props.filter.endDate, props.revision], hand
 .section-title { font-size: 18px; font-weight: 700; color: #212529; margin: 16px 0; text-align: left; }
 .app-cell { display: flex; align-items: center; gap: 12px; }
 .app-link { color: inherit; text-decoration: none; }
-.app-thumb { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; border: 1px solid #e9ecef; transition: transform 0.2s ease, box-shadow 0.2s ease; transform-origin: center; }
-.app-link:hover .app-thumb { transform: scale(1.35); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2); }
-.app-link:hover .app-name { color: var(--el-color-primary); }
+.app-thumb { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; border: 1px solid #e9ecef; }
+.ranking-preview {
+  --size: min(560px, 90vmin);
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  width: var(--size);
+  height: var(--size);
+  left: min(var(--anchor-x), calc(100vw - var(--size) - 16px));
+  top: clamp(16px, calc(var(--anchor-y) - var(--size) / 2), calc(100vh - var(--size) - 16px));
+  object-fit: contain;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px rgb(0 0 0 / 28%);
+}
 .app-info { display: flex; flex-direction: column; }
 .app-name { font-weight: 600; color: #212529; }
 .app-sub { font-size: 12px; color: #6c757d; }
