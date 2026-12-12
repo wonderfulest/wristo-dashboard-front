@@ -136,3 +136,13 @@ test('private review management uses admin auth and binds approval to the curren
   assert.equal(await api.getAssetThumbnail('image'), blob)
   assert.equal(requests.at(-1).path, '/api/admin/iwatch/v1/assets/image/thumbnail')
 })
+
+test('phone review links keep the token in an absolute URL even with a relative Dashboard proxy', () => {
+  for (const proxy of ['/api', '/api/', '/']) {
+    const { api } = loadClient({ DEV: false, VITE_WRISTO_API_BASE_URL: proxy })
+    assert.equal(api.iwatchBaseURL, '')
+    assert.equal(api.reviewLink('abc-_123'), 'https://api.wristo.io/iwatch/review#token=abc-_123')
+  }
+  const { api } = loadClient({ DEV: true, VITE_WRISTO_API_BASE_URL: 'http://192.168.1.10:8088/api/' })
+  assert.equal(api.reviewLink('abc'), 'http://192.168.1.10:8088/iwatch/review#token=abc')
+})

@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import QRCode from 'qrcode'
 import { ElMessage } from 'element-plus'
-import { createReview, revokeReview, approveReview, iwatchBaseURL, type ReviewTicket, type Design, type Draft } from '@/api/iwatch'
+import { createReview, revokeReview, approveReview, reviewLink, type ReviewTicket, type Design, type Draft } from '@/api/iwatch'
 const props = defineProps<{ design: Design; revision: number }>()
 const emit = defineEmits<{ close: []; approved: [draft: Draft] }>()
 const ticket = ref<ReviewTicket>(), qr = ref(''), link = ref(''), notes = ref(''), busy = ref(false), error = ref(''), revoked = ref(false), approved = ref(false)
@@ -10,7 +10,7 @@ async function generate() {
   busy.value = true; error.value = ''
   try {
     ticket.value = await createReview(props.revision, props.design.id)
-    link.value = `${iwatchBaseURL}/iwatch/review#token=${ticket.value.token}`
+    link.value = reviewLink(ticket.value.token)
     qr.value = await QRCode.toDataURL(link.value, { width: 280, margin: 2 })
     revoked.value = false
   } catch (e) { error.value = e instanceof Error ? e.message : String(e) }

@@ -1,7 +1,7 @@
 <template>
   <el-card class="ios-push" shadow="never">
     <template #header><div class="push-header"><span>iOS 每日精选推送</span><el-button :loading="loading" :disabled="busy" @click="load">刷新配置与记录</el-button></div></template>
-    <el-alert title="每天可创建多个任务。普通用户每天最多一条 iOS 推送（北京时间），与微信、营销活动独立计数；管理员可接收所有任务，包括重复表盘。" type="info" :closable="false" />
+    <el-alert title="每天可创建多个任务。普通用户按设备当地日期默认每天最多一条，可在 iOS 设置中选择最多三条，与微信、营销活动独立计数；管理员可接收所有任务，包括重复表盘。" type="info" :closable="false" />
     <el-alert v-if="configured === false" title="APNs 尚未配置，暂时无法发送。" type="warning" :closable="false" />
     <el-alert v-if="failed" title="配置或模板加载失败，请刷新后重试。" type="error" :closable="false" />
     <el-form label-width="140px" :disabled="loading || busy || failed" class="push-form">
@@ -37,7 +37,7 @@
         </div>
       </el-form-item>
     </el-form>
-    <p class="hint">每日定时默认自动选择新上架作品；日历中指定作品后优先使用该日期排期，移除后恢复自动选择。上方表盘选择仅用于立即 / 测试推送。定时配置在当天首个时区任务开始时固定；关闭定时开关停止尚未发送的定时通知。立即推送使用当前编辑内容，不更改已保存的定时配置，也不受定时开关影响。两种方式都只向已订阅用户发送，普通用户共享北京时间当天的 iOS 额度；管理员不受每日额度和重复表盘限制。</p>
+    <p class="hint">每日定时默认自动选择新上架作品；日历中指定作品后优先使用该日期排期，全部移除后恢复自动选择。上方表盘选择仅用于立即 / 测试推送。定时配置在各排期进入全球发送时段时固定；关闭定时开关停止尚未发送的定时通知。立即推送使用当前编辑内容，不更改已保存的定时配置，也不受定时开关影响。两种方式都只向已订阅用户发送，普通用户共享当地当天的 iOS 额度；管理员不受每日额度和重复表盘限制。</p>
     <IOSWatchfacePushCalendar :settings="savedSettings" :templates="templates" :revision="calendarRevision" @snapshot="viewSnapshot" />
     <h3>发送到我的测试设备</h3>
     <p class="hint">在 iPhone 上用当前后台账号登录并开启「每日精选」。测试使用当前编辑内容和设备语言，不占正式额度。</p>
@@ -58,7 +58,7 @@
     <h3>最近发送记录（最多 30 组）</h3>
     <el-alert v-if="historyFailed" title="发送记录加载失败，请刷新重试。" type="warning" :closable="false" />
     <el-table :data="history" empty-text="暂无发送记录">
-      <el-table-column prop="pushDay" label="北京时间日期" width="140" />
+      <el-table-column prop="pushDay" label="发送日期" width="140" />
       <el-table-column label="方式" width="90"><template #default="{ row }">{{ row.sendMode === 'IMMEDIATE' ? '立即' : '定时' }}</template></el-table-column>
       <el-table-column prop="productName" label="表盘" min-width="140" />
       <el-table-column prop="appId" label="appId" width="90" />

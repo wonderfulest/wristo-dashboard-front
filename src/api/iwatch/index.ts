@@ -21,7 +21,14 @@ export interface Series {
 export interface Draft { revision: number; series: Series[] }
 export interface Publication { version: number; publishedAt: string; note: string }
 export const emptyCMS = (): CMS => ({ status: 'draft', accessPolicy: 'free', rightsConfirmed: true, deviceVerified: false, verificationNotes: '' })
-export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8088' : 'https://api.wristo.io')).replace(/\/$/, '').replace(/\/api$/, '')
+const defaultService = import.meta.env.DEV ? 'http://localhost:8088' : 'https://api.wristo.io'
+export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_API_BASE_URL || defaultService).replace(/\/$/, '').replace(/\/api$/, '')
+// A phone scanning a QR code cannot resolve the Dashboard's relative API proxy.
+export function reviewLink(token: string) {
+  const service = /^https?:\/\//i.test(iwatchBaseURL) ? iwatchBaseURL : defaultService
+  return `${service}/iwatch/review#token=${encodeURIComponent(token)}`
+}
+
 const client = axios.create({ baseURL: iwatchBaseURL, timeout: 120000 })
 client.interceptors.request.use(config => {
   const token = useUserStore().token

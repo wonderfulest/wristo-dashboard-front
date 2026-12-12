@@ -48,6 +48,7 @@ export const sendIOSPushNow = (requestId: string, config: IOSWatchfacePushSettin
 export const getIOSImmediateHistory = (): Promise<ApiResponse<IOSImmediateTask[]>> => instance.get(`${path}/immediate-history`)
 
 export interface IOSPushCalendarDay {
+  slot: number
   pushDay: string
   appId: number | null
   productName: string | null
@@ -60,5 +61,5 @@ export interface IOSPushCalendarDay {
   clicked: number
 }
 export const getIOSPushCalendar = (month: string): Promise<ApiResponse<IOSPushCalendarDay[]>> => instance.get(`${path}/calendar`, { params: { month } })
-export const saveIOSPushPlan = (day: string, config: IOSWatchfacePushSettings): Promise<ApiResponse<void>> => instance.put(`${path}/calendar/${day}`, config)
-export const cancelIOSPushPlan = (day: string): Promise<ApiResponse<void>> => instance.delete(`${path}/calendar/${day}`)
+export const saveIOSPushPlan = (day: string, slot: number, config: IOSWatchfacePushSettings): Promise<ApiResponse<void>> => instance.put(`${path}/calendar/${day}?slot=${slot}`, config)
+export const cancelIOSPushPlan = (day: string, slot: number): Promise<ApiResponse<void>> => instance.delete(`${path}/calendar/${day}?slot=${slot}`)

@@ -1,31 +1,35 @@
 <template>
   <section class="push-calendar">
     <div class="calendar-heading"><div><h3>每日精选日历</h3><p class="hint">按用户当地日期和时间发送 · 未配置日期默认自动选择新上架作品</p></div><el-button :loading="loading" @click="load">刷新日历</el-button></div>
-    <el-alert title="手动排期优先于自动选择，移除后恢复自动选择。配置在 UTC+14 到达发送时间后锁定，确保全球使用同一份作品和文案；发送仍受定时总开关控制。" type="info" :closable="false" />
+    <el-alert title="手动排期优先于自动选择，全部移除后恢复自动选择。配置在 UTC+14 到达发送时间后锁定，确保全球使用同一份作品和文案；发送仍受定时总开关控制。" type="info" :closable="false" />
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div class="calendar-layout">
       <el-calendar v-model="selected" v-loading="loading">
         <template #date-cell="{ data }"><div class="day-cell"><strong>{{ Number(data.day.slice(-2)) }}</strong>
-          <div v-if="byDay[data.day]" class="day-task" :class="{ planned: byDay[data.day].status === 'PLANNED' }"><el-image class="day-app-image" :src="appImage(byDay[data.day].appId)" fit="contain"><template #error><span class="image-placeholder">暂无图片</span></template></el-image><span>{{ byDay[data.day].productName || '无可推送作品' }}</span><small>{{ statusLabel(byDay[data.day]) }}</small><small>{{ byDay[data.day].config.sendTime }} 当地时间</small><el-button v-if="editable(byDay[data.day])" link type="primary" :disabled="loading || busy || !settings" @click.stop="edit(byDay[data.day])">修改排期</el-button></div>
-          <small v-else-if="!loading && !error && data.type === 'current-month'" class="automatic">默认自动选择</small>
+          <div v-for="task in byDay[data.day]" :key="task.slot" class="day-task" :class="{ planned: task.status === 'PLANNED' }">
+            <el-image class="day-app-image" :src="appImage(task.appId)" fit="contain" />
+            <strong>{{ task.config.sendTime }}</strong>
+            <span :title="task.productName || ''">{{ task.productName || '无作品' }}</span>
+          </div>
+          <small v-if="!byDay[data.day] && !loading && !error && data.type === 'current-month'" class="automatic">默认自动选择</small>
         </div></template>
       </el-calendar>
       <aside class="day-detail">
         <h3>{{ day }}</h3>
-        <template v-if="current">
+        <article v-for="current in entries" :key="current.slot">
           <el-image class="detail-app-image" :src="appImage(current.appId)" fit="contain" :preview-src-list="appImage(current.appId) ? [appImage(current.appId)] : []" preview-teleported><template #error><span class="image-placeholder">暂无图片</span></template></el-image>
           <div class="task-heading"><strong>{{ current.productName || '无可推送作品' }}</strong><el-tag size="small">{{ statusLabel(current) }}</el-tag></div>
           <dl><dt>应用</dt><dd>{{ current.appId ? '#' + current.appId : '未选择' }}</dd><dt>选取方式</dt><dd>{{ current.config.appId ? '手动指定' : '自动选择' }}</dd><dt>发送时间</dt><dd>{{ current.config.sendTime }}（用户当地时间）</dd><dt>模板</dt><dd>{{ templateName(current.config.templateId) }}</dd><dt>尝试 / 成功</dt><dd>{{ current.attempted }} / {{ current.sent }}</dd><dt>拒绝 / 未知</dt><dd>{{ current.rejected }} / {{ current.uncertain }}</dd><dt>点击</dt><dd>{{ current.clicked }}</dd></dl>
           <el-button @click="emit('snapshot', JSON.stringify(current.config), current.productName || '')">查看全部语言文案</el-button>
-          <div v-if="editable(current)" class="task-actions"><el-button :disabled="loading || busy || !settings" @click="edit()">修改排期</el-button><el-button type="danger" plain :disabled="loading || busy" @click="remove">移除手动配置</el-button></div>
+          <div v-if="editable(current)" class="task-actions"><el-button :disabled="loading || busy || !settings" @click="edit(current)">修改排期</el-button><el-button type="danger" plain :disabled="loading || busy" @click="remove(current)">移除手动配置</el-button></div>
           <p v-else class="hint">已进入全球发送时段或任务已固定，不能修改。</p>
-        </template>
-        <template v-else-if="!loading && !error">
+        </article>
+        <template v-if="!entries.length && !loading && !error">
           <p class="hint">当天暂无任务快照或手动排期。默认按全局配置自动选择新上架作品，任务创建后显示实际应用。</p>
           <p v-if="settings" class="hint">默认时间：{{ settings.sendTime }}（用户当地时间）<br>定时推送：{{ settings.enabled ? '已开启' : '已关闭' }}</p>
-          <el-button v-if="canCreate" type="primary" :disabled="!settings || busy" @click="edit()">指定当天作品</el-button>
         </template>
-        <p class="hint">本日历展示每日定时任务；立即推送仍在下方独立记录。每日额度按北京时间统计。</p>
+        <el-button v-if="canCreate && !loading && !error" type="primary" :disabled="!settings || busy" @click="edit()">添加排期（{{ entries.length }}/3）</el-button>
+        <p class="hint">按用户当地时间依次发送。建议早上 08:30、中午 12:30、晚上 19:35。超过一小时的排期不补发。</p>
       </aside>
     </div>
     <el-dialog v-model="dialog" :title="editingDay + ' 每日精选排期'" width="680px" :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
@@ -55,10 +59,19 @@ const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padSta
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const selected = ref(new Date(today + 'T12:00:00')), day = computed(() => dateKey(selected.value)), month = computed(() => day.value.slice(0,7))
 const tasks = ref<IOSPushCalendarDay[]>([]), loading = ref(false), error = ref(''), busy = ref(false), dialog = ref(false), editingDay = ref('')
-const byDay = computed(() => Object.fromEntries(tasks.value.map(t => [t.pushDay.slice(0,10), t])))
-const current = computed(() => byDay.value[day.value])
+const byDay = computed(() => {
+  const result: Record<string, IOSPushCalendarDay[]> = {}
+  for (const task of [...tasks.value].sort((a,b) => a.config.sendTime.localeCompare(b.config.sendTime))) {
+    const date = task.pushDay.slice(0,10)
+    if (!result[date]) result[date] = []
+    result[date].push(task)
+  }
+  return result
+})
+const entries = computed(() => byDay.value[day.value] || [])
+const editingSlot = ref(1)
 const cutoff = (date: string, time: string) => Date.parse(`${date}T${time}:00+14:00`)
-const canCreate = computed(() => cutoff(day.value, '23:59') > Date.now())
+const canCreate = computed(() => entries.value.length < 3 && cutoff(day.value, '23:59') > Date.now())
 const editable = (task: IOSPushCalendarDay) => task.status === 'PLANNED' && cutoff(task.pushDay.slice(0,10), task.config.sendTime) > Date.now()
 const statusLabel = (task: IOSPushCalendarDay) => ({ PLANNED: '手动排期', READY: '配置已固定', NO_PRODUCT: '无可推送作品' }[task.status] || task.status)
 const templateName = (id?: string) => props.templates.find(t => t.id === id)?.name || '自定义 / 旧版'
@@ -94,11 +107,14 @@ function applyTemplate(id: string) {
   const t = props.templates.find(t => t.id === id)
   if (t) for (const l of languages) messages[l.code] = {...t.messages[l.code]}
 }
-function edit(task: IOSPushCalendarDay | undefined = current.value) {
+function edit(task?: IOSPushCalendarDay) {
   if (!props.settings || (task ? !editable(task) : !canCreate.value)) return
   editingDay.value = task?.pushDay.slice(0,10) || day.value
   const config = task?.config || props.settings
   Object.assign(draft, config, {enabled:true})
+  editingSlot.value = task?.slot ?? [1,2,3].find(slot => !entries.value.some(t => t.slot === slot))!
+  if (!task) draft.sendTime = ['08:30','12:30','19:35'].find(time =>
+    cutoff(day.value,time) > Date.now() && !entries.value.some(t => t.config.sendTime === time)) || ''
   appId.value = task?.appId ?? undefined
   for (const l of languages) messages[l.code] = {...(config.messages?.[l.code] || {title:config.title,body:config.body})}
   activeLanguage.value = 'zh-Hans'; dialog.value = true
@@ -109,15 +125,15 @@ async function save() {
   for (const l of languages) if (!messages[l.code].title.trim() || !messages[l.code].body.trim()) { activeLanguage.value = l.code; ElMessage.warning(`请补齐 ${l.name} 文案`); return }
   const config = {...draft, appId:appId.value, title:messages.en.title.trim(), body:messages.en.body.trim(), messages:Object.fromEntries(languages.map(l => [l.code, {title:messages[l.code].title.trim(), body:messages[l.code].body.trim()}]))}
   busy.value = true
-  try { const r = await saveIOSPushPlan(editingDay.value,config); if (r.code !== 0) throw new Error(r.msg || '保存失败'); dialog.value = false; ElMessage.success('手动排期已保存'); await load() }
+  try { const r = await saveIOSPushPlan(editingDay.value,editingSlot.value,config); if (r.code !== 0) throw new Error(r.msg || '保存失败'); dialog.value = false; ElMessage.success('手动排期已保存'); await load() }
   catch(e) { ElMessage.error(e instanceof Error ? e.message : '保存失败') }
   finally { busy.value = false }
 }
-async function remove() {
-  if (busy.value || !current.value || !editable(current.value)) return
-  const target = current.value.pushDay.slice(0,10)
+async function remove(current: IOSPushCalendarDay) {
+  if (busy.value || !current || !editable(current)) return
+  const target = current.pushDay.slice(0,10)
   busy.value = true
-  try { await ElMessageBox.confirm(`移除 ${target} 的手动配置？当天将恢复自动选择。`, '移除手动配置', {type:'warning'}); const r = await cancelIOSPushPlan(target); if (r.code !== 0) throw new Error(r.msg || '移除失败'); await load() }
+  try { await ElMessageBox.confirm(`移除 ${target} ${current.config.sendTime} 的排期？移除最后一条后恢复自动选择。`, '移除手动配置', {type:'warning'}); const r = await cancelIOSPushPlan(target,current.slot); if (r.code !== 0) throw new Error(r.msg || '移除失败'); await load() }
   catch(e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e instanceof Error ? e.message : '移除失败') }
   finally { busy.value = false }
 }
@@ -129,12 +145,13 @@ watch([month, () => props.revision], load, {immediate:true})
 h3 { margin: 0 0 12px; font-size: 16px; }
 .hint { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; }
 .calendar-layout { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 20px; margin-top: 16px; }
-.day-app-image { width: 48px; height: 48px; float: left; margin-right: 6px; }
+.day-app-image { width: 30px; height: 30px; float: left; margin-right: 6px; }
 .detail-app-image { display: block; width: 100%; height: 200px; margin-bottom: 16px; }
 .editor-app-image { width: 140px; height: 140px; }
 .image-placeholder { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 10px; color: var(--el-text-color-secondary); }
 .day-cell { min-height: 110px; font-size: 12px; }
-.day-task { background: var(--el-fill-color-light); border-left: 3px solid var(--el-color-primary); padding: 5px; margin-top: 5px; border-radius: 4px; }
+.day-detail article { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--el-border-color-light); }
+.day-task { min-height: 32px; background: var(--el-fill-color-light); border-left: 3px solid var(--el-color-primary); padding: 5px; margin-top: 5px; border-radius: 4px; }
 .day-task span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-task small, .automatic { display: block; color: var(--el-text-color-secondary); margin-top: 4px; }
 .planned { background: var(--el-color-success-light-9); border-color: var(--el-color-success); }
