@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { loadGamePayments, createGameProducts, updateGamePayments, type GamePayment } from '@/api/games'
+
+const open = ref(false)
+const busy = ref(false)
+const rows = ref<GamePayment[]>([])
+const selected = ref<GamePayment[]>([])
+const price = ref(1.99)
+const timed = ref(false)
+const limit = ref(5)
+
+function select(items: GamePayment[]) {
+  selected.value = items
+  if (items.length === 1) {
+    const row = items[0]
+    price.value = Number(row.price)
+    timed.value = Boolean(row.timed)
+    limit.value = row.trialLimit
+  }
+}
+async function run(action: typeof loadGamePayments) {
+  busy.value = true
+  try {
+    rows.value = (await action()).data ?? []
+    selected.value = []
+  } catch {
+    ElMessage.error('游戏支付配置请求失败，请刷新后重试')
+  } finally {
+    busy.value = false
+  }
+}
+async function provision() {
+  const result = await ElMessageBox.prompt('请输入商品归属用户 ID。只为尚未关联的游戏创建 WPay 商品，默认价格为 $1.99 或 $2.99。', '批量分配应用 ID', {
+    inputPattern: /^[1-9]\d{0,14}$/, inputErrorMessage: '请填写有效的用户 ID'
+  }).catch(() => null)
+  if (result) await run(() => createGameProducts(Number(result.value)))
+}
+async function save() {
+  const keys = selected.value.map(row => row.gameKey)
+  if (!keys.length || price.value == null || limit.value == null || (price.value > 0 && price.value < 1.99)) {
+    ElMessage.warning('免费请填 0，付费价格至少为 $1.99，请填写试玩额度')
+    return
+  }
+  const confirm = await ElMessageBox.confirm(
+    `将 ${keys.length} 款游戏设为 ${price.value ? '$' + price.value : '免费'}，试玩 ${limit.value} ${timed.value ? '秒' : '局'}。确认保存？`,
+    '更新游戏支付设置'
+  ).catch(() => false)
+  if (confirm) await run(() => updateGamePayments(keys, price.value, timed.value, limit.value))
+}
+</script>
+<template>
+  <el-button @click="open=true; run(loadGamePayments)">WPay 支付管理</el-button>
+  <el-dialog v-model="open" title="小游戏支付管理" width="min(1100px, 95vw)" append-to-body>
+    <div v-loading="busy">
+      <el-space wrap>
+        <el-button :disabled="!rows.some(row => !row.appId)" @click="provision">分配缺失的应用 ID</el-button>
+        <span>美元价格（0 免费）</span>
+        <el-input-number v-model="price" :min="0" :precision="2" :step="1" />
+        <el-switch v-model="timed" active-text="秒" inactive-text="局" @change="limit = timed ? 1800 : 5" />
+        <el-input-number v-model="limit" :min="0" :max="86400" :precision="0" />
+        <el-button type="primary" :disabled="!selected.length" @click="save">保存所选（{{ selected.length }}）</el-button>
+      </el-space>
+      <el-table :data="rows" max-height="55vh" @selection-change="select">
+        <el-table-column type="selection" :selectable="(row: GamePayment) => !!row.appId" />
+        <el-table-column label="游戏" prop="name" min-width="155" />
+        <el-table-column label="应用 ID" prop="appId" />
+        <el-table-column label="价格"><template #default="{row}">{{ !row.appId ? '待分配' : Number(row.price) ? '$'+row.price : '免费' }}</template></el-table-column>
+        <el-table-column label="试玩"><template #default="{row}">{{ row.trialLimit }} {{ row.timed ? '秒' : '局' }}</template></el-table-column>
+        <el-table-column label="成功订单" prop="orders" />
+        <el-table-column label="美元收益" prop="usdEarnings" />
+        <el-table-column label="激活设备" prop="activated" />
+        <el-table-column label="设备激活率" width="110"><template #default="{row}">{{ row.devices ? (100*row.activated/row.devices).toFixed(1)+'%' : '—' }}</template></el-table-column>
+      </el-table>
+      <small>设备激活率按当前保留的试玩记录计算，含恢复购买的设备。</small>
+    </div>
+  </el-dialog>
+</template>

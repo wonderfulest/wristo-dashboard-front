@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GamePayments from "./GamePayments.vue"
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { computed, ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -69,7 +70,7 @@ onMounted(() => { load(); loadConfigs() })
 <template>
   <section class="games-page">
     <DashboardFilterBar eyebrow="GAME OPERATIONS" title="小游戏运营总览" description="查看每款游戏的玩家活跃、游戏次数与运营详情" />
-    <div class="filters"><el-button-group><el-button v-for="days in [7,30,90]" :key="days" @click="quick(days)">近 {{ days }} 天</el-button></el-button-group><el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" :clearable="false" start-placeholder="开始日期" end-placeholder="结束日期" @change="load"/><el-button type="primary" :loading="loading" @click="load">刷新数据</el-button><router-link to="/games/manage">游戏管理</router-link></div>
+    <div class="filters"><el-button-group><el-button v-for="days in [7,30,90]" :key="days" @click="quick(days)">近 {{ days }} 天</el-button></el-button-group><el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" :clearable="false" start-placeholder="开始日期" end-placeholder="结束日期" @change="load"/><el-button type="primary" :loading="loading" @click="load">刷新数据</el-button><GamePayments /><router-link to="/games/manage">游戏管理</router-link></div>
     <p class="muted">北京时间（Asia/Shanghai）· 最多 366 天。每款游戏独立匿名身份，跨游戏人数相加不代表真实用户去重。</p>
     <el-alert type="info" :closable="false" show-icon title="日活和游戏次数来自新版游戏事件采集，离线活动补传后归入实际发生日。未更新客户端或尚未补传的活动不在其中；历史成绩只计入上传结算。" />
     <el-alert v-if="error" type="error" :title="error" :closable="false" />

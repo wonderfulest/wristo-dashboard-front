@@ -44,3 +44,23 @@ export const getGameOverview = (from: string, to: string): Promise<ApiResponse<G
 export const getGameReport = (key: string, from: string, to: string): Promise<ApiResponse<GameReport>> => api.get(`/admin/games/${key}/analytics`, { params: { from, to } })
 export const getGameBoard = (key: string, mode: string): Promise<ApiResponse<GameBoard>> => api.get(`/admin/games/${key}/leaderboard`, { params: { mode, limit: 50 } })
 export const getGameRuns = (key: string, from: string, to: string, page: number): Promise<ApiResponse<GameRuns>> => api.get(`/admin/games/${key}/runs`, { params: { from, to, page, size: 20 } })
+
+export interface GamePayment {
+  gameKey: string
+  name: string
+  appId: number | null
+  price: number
+  timed: boolean
+  trialLimit: number
+  devices: number
+  activated: number
+  orders: number
+  usdEarnings: number
+}
+const paymentPath = '/admin/games/wpays'
+type Payments = Promise<ApiResponse<GamePayment[]>>
+export const loadGamePayments = (): Payments => api.get(paymentPath)
+export const createGameProducts = (owner: number): Payments =>
+  api.post(paymentPath + '/provision', null, { params: { owner } })
+export const updateGamePayments = (keys: string[], price: number, timed: boolean, limit: number): Payments =>
+  api.put(paymentPath, { keys, price, timed, limit })
