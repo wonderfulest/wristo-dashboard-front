@@ -21,7 +21,7 @@ export interface Series {
 export interface Draft { revision: number; series: Series[] }
 export interface Publication { version: number; publishedAt: string; note: string }
 export const emptyCMS = (): CMS => ({ status: 'draft', accessPolicy: 'free', rightsConfirmed: true, deviceVerified: false, verificationNotes: '' })
-export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_IWATCH_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8092' : 'https://iwatch-api.wristo.io')).replace(/\/$/, '')
+export const iwatchBaseURL = (import.meta.env.VITE_WRISTO_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8088' : 'https://api.wristo.io')).replace(/\/$/, '').replace(/\/api$/, '')
 const client = axios.create({ baseURL: iwatchBaseURL, timeout: 120000 })
 client.interceptors.request.use(config => {
   const token = useUserStore().token
@@ -130,3 +130,29 @@ export const inspectWatchface = (file: File) => {
   const form = new FormData(); form.append('file', file)
   return data<WatchfaceInspection>(client.post(root + '/watchface/inspect', form))
 }
+
+export interface AppleWatchOverview {
+  publishedVersion: number
+  published: number
+  pending: number
+  series: number
+  assets: number
+  iapEnabled: boolean
+  environment: string
+  activeChains: number
+  recent: { filename: string; event: string; time: string }[]
+}
+export const getAppleWatchOverview = () => data<AppleWatchOverview>(client.get('/api/admin/apple-watch/overview'))
+
+export interface WatchProductRow {
+  id: string
+  name: string
+  seriesId: string
+  seriesName: string
+  policy: string
+  verified: boolean
+  source: 'studio' | 'catalog'
+  version: number | null
+}
+export const getWatchProducts = (name: string, page: number) =>
+  data<WatchProductRow[]>(client.get('/api/admin/apple-watch/products', { params: { name, page } }))

@@ -271,6 +271,7 @@ export const topMenus: TopMenuGroup[] = [
     icon: 'Watch',
     basePaths: ['/iwatch'],
     children: [
+      { key: 'iwatch-overview', title: '数据概览', icon: 'DataAnalysis', path: '/iwatch/overview' },
       { key: 'iwatch-content', title: 'Apple Watch 内容', icon: 'Watch', path: '/iwatch/content' },
       { key: 'iwatch-reviews', title: '新设计待验收', icon: 'DocumentChecked', path: '/iwatch/reviews' },
     ],

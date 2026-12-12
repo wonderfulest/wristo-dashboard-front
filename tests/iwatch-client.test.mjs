@@ -40,14 +40,14 @@ test('production defaults all CMS reads to the HTTPS service and current Dashboa
   await api.listAssets()
   await api.listPublications()
   assert.equal(requests.length, 3)
-  for (const request of requests) assert.equal(request.baseURL, 'https://iwatch-api.wristo.io')
+  for (const request of requests) assert.equal(request.baseURL, 'https://api.wristo.io')
   assert.equal(requests[0].headers.Authorization, 'Bearer signed-in-token')
   assert.equal(requests[1].headers.Authorization, 'Bearer refreshed-token')
 })
 
 test('development keeps the local service and explicit service overrides work', () => {
-  assert.equal(loadClient({ DEV: true }).api.iwatchBaseURL, 'http://localhost:8092')
-  assert.equal(loadClient({ DEV: false, VITE_WRISTO_IWATCH_API_BASE_URL: 'https://custom.example/' }).api.iwatchBaseURL, 'https://custom.example')
+  assert.equal(loadClient({ DEV: true }).api.iwatchBaseURL, 'http://localhost:8088')
+  assert.equal(loadClient({ DEV: false, VITE_WRISTO_API_BASE_URL: 'https://custom.example/' }).api.iwatchBaseURL, 'https://custom.example')
 })
 
 test('draft image previews use authenticated binary requests with cancellation', async () => {
