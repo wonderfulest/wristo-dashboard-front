@@ -114,12 +114,13 @@ test('expired direct URLs refresh once through authenticated link endpoint', asy
 
 test('private review management uses admin auth and binds approval to the current revision', async () => {
   const { api, requests } = loadClient({ DEV: true }, 'admin-token')
-  await api.createReview(12, 'draft-design')
+  await api.createReview(12, 'draft-design', 81)
   await api.approveReview('review-id', 13, 'Series 9 verified')
   await api.revokeReview('review-id')
   assert.equal(requests[0].path, '/api/admin/iwatch/v1/reviews')
   assert.equal(requests[0].body.revision, 12)
   assert.equal(requests[0].body.designID, 'draft-design')
+  assert.equal(requests[0].body.reviewerId, 81)
   assert.equal(requests[1].path, '/api/admin/iwatch/v1/reviews/review-id/approve')
   assert.equal(requests[1].body.revision, 13)
   assert.equal(requests[2].path, '/api/admin/iwatch/v1/reviews/review-id/revoke')
@@ -145,4 +146,19 @@ test('phone review links keep the token in an absolute URL even with a relative 
   }
   const { api } = loadClient({ DEV: true, VITE_WRISTO_API_BASE_URL: 'http://192.168.1.10:8088/api/' })
   assert.equal(api.reviewLink('abc'), 'http://192.168.1.10:8088/iwatch/review#token=abc')
+})
+
+test('review history, screenshots and creator selection stay behind admin authentication', async () => {
+  const { api, requests } = loadClient({ DEV: true }, 'admin-token', async () => new Blob(['test'], {type:'image/jpeg'}))
+  await api.reviewHistory('a')
+  await api.reviewScreenshot('report-id')
+  await api.pendingSubmissions()
+  await api.selectSubmission('submission-id', 14, 'photos')
+  assert.equal(requests[0].params.designID, 'a')
+  assert.equal(requests[1].path, '/api/admin/iwatch/v1/reports/report-id/screenshot')
+  assert.equal(requests[3].body.revision, 14)
+  for (const req of requests) {
+    assert.ok(req.path.startsWith('/api/admin/iwatch/v1/'))
+    assert.equal(req.headers.Authorization, 'Bearer admin-token')
+  }
 })

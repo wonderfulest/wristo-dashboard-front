@@ -73,8 +73,16 @@
         <div class="stat-value">{{ formatCount(userStats.wechatUsers) }}</div>
       </div>
     </div>
-    <div class="table-scroll" role="region" aria-label="用户列表表格，可横向滚动" tabindex="0">
-    <el-table :data="users" style="width: 100%" :loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
+    <ListToolbar title="用户" :preferences="prefs" :columns="columns" :total="total" :loading="loading"
+ :filters="savedFilters" :allow-save="route.query.overview !== '1'" @apply="applyFilters" @refresh="fetchUsers">
+<el-button text @click="applyFilters({status:1})" v-if="route.query.overview !== '1'">未禁用</el-button>
+<el-button text @click="applyFilters({status:0})" v-if="route.query.overview !== '1'">已禁用</el-button>
+</ListToolbar>
+<el-drawer title="用户详情" :model-value="!!detail" size="min(620px,100vw)" @close="detail=undefined">
+<UserSummary v-if="detail" :user="detail" :roles="roleFormatter(detail)" :source="registrationSourceLabels[detail.registrationSource||'']" :method="registrationMethodLabels[detail.registrationMethod||'']"/>
+</el-drawer>
+<div class="table-scroll" role="region" aria-label="用户列表表格，可横向滚动" tabindex="0">
+    <el-table :data="users" :size="prefs.density" :data-density="prefs.density" style="width: 100%" v-loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
       <TableActionColumn>
         <template #default="scope">
           <el-button tag="a" size="small" :href="router.resolve({ path: '/marketing/user-profiles', query: { userId: scope.row.id } }).href" target="_blank" rel="noopener noreferrer">打开画像</el-button>
@@ -82,10 +90,10 @@
         </template>
       </TableActionColumn>
 
-      <el-table-column prop="id" label="ID" width="60" sortable="custom" />
-      <el-table-column prop="username" label="用户名" width="180" sortable="custom" />
-      <el-table-column prop="nickname" label="昵称" width="180" sortable="custom" />
-      <el-table-column prop="email" label="邮箱" min-width="280" sortable="custom">
+      <el-table-column prop="id" label="ID" width="106" sortable="custom"><template #default="{row}"><el-button link type="primary" title="用户详情" @click="detail=row">{{row.id}}</el-button></template></el-table-column>
+      <el-table-column prop="username" label="用户名" v-if="visibleColumn('用户名')" width="180" sortable="custom" />
+      <el-table-column prop="nickname" label="昵称" v-if="visibleColumn('昵称')" width="180" sortable="custom" />
+      <el-table-column prop="email" label="邮箱" v-if="visibleColumn('邮箱')" min-width="280" sortable="custom">
         <template #default="{ row }">
           <template v-if="row.email">
             {{ row.email }}
@@ -96,7 +104,7 @@
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column label="登录标签" min-width="200">
+      <el-table-column label="登录标签" v-if="visibleColumn('登录标签')" min-width="200">
         <template #default="{ row }">
           <div class="login-tags">
             <el-tag v-if="row.iosAppLoggedIn" size="small">ios</el-tag>
@@ -105,28 +113,31 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="purchasedAppCount" label="购买应用数量" width="140" align="right">
+      <el-table-column prop="purchasedAppCount" label="购买应用数量" v-if="visibleColumn('购买应用数量')" width="174" align="right">
         <template #header><el-tooltip content="有效单应用购买记录，按应用去重；不含退款和套装订单">购买应用数量</el-tooltip></template>
-        <template #default="{ row }"><UserMetricBadge :value="row.purchasedAppCount" /></template>
+        <template #default="{ row }"><UserMetricBadge :value="row.purchasedAppCount" />
+          <el-button v-if="row.purchasedAppCount > 0" link type="primary" style="margin-left:8px"
+            :disabled="normalizeStatus(row.status) !== 1 || String(row.isDeleted) === '1' || !row.email || !row.emailVerified"
+            @click="upgrade?.open(row.id)">{{ row.premium?.active ? '升级记录' : '升级优惠' }}</el-button></template>
       </el-table-column>
-      <el-table-column prop="activationCount" label="激活数量" width="120" align="right">
+      <el-table-column prop="activationCount" label="激活数量" v-if="visibleColumn('激活数量')" width="120" align="right">
         <template #header><el-tooltip content="累计激活记录数（含历史记录），排除测试记录；同一应用可有多条记录">激活数量</el-tooltip></template>
         <template #default="{ row }"><UserMetricBadge :value="row.activationCount" /></template>
       </el-table-column>
-      <el-table-column prop="createdAt" label="注册时间（北京时间）" width="210" sortable="custom">
+      <el-table-column prop="createdAt" label="注册时间（北京时间）" v-if="visibleColumn('注册时间（北京时间）')" width="210" sortable="custom">
         <template #default="{ row }">{{ formatUserManagementTime(row.createdAt, 'beijing') }}</template>
       </el-table-column>
-      <el-table-column prop="lastLoginTime" label="最后登录（北京时间）" width="210" sortable="custom">
+      <el-table-column prop="lastLoginTime" label="最后登录（北京时间）" v-if="visibleColumn('最后登录（北京时间）')" width="210" sortable="custom">
         <template #default="{ row }"><UserLoginTime :value="row.lastLoginTime" /></template>
       </el-table-column>
-      <el-table-column label="注册入口" width="150">
+      <el-table-column label="注册入口" v-if="visibleColumn('注册入口')" width="150">
         <template #default="{ row }">{{ registrationSourceLabels[row.registrationSource] || '未知' }}</template>
       </el-table-column>
-      <el-table-column label="注册方式" width="120">
+      <el-table-column label="注册方式" v-if="visibleColumn('注册方式')" width="120">
         <template #default="{ row }">{{ registrationMethodLabels[row.registrationMethod] || '未知' }}</template>
       </el-table-column>
-      <el-table-column prop="roles" label="角色" :formatter="roleFormatter" />
-      <el-table-column label="会员身份" min-width="180">
+      <el-table-column prop="roles" label="角色" v-if="visibleColumn('角色')" :formatter="roleFormatter" />
+      <el-table-column label="会员身份" v-if="visibleColumn('会员身份')" min-width="180">
         <template #default="{ row }">
           <template v-if="row.premium?.active">
             <el-tag type="warning">Wristo Premium</el-tag>
@@ -135,18 +146,19 @@
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column label="系统禁用" width="110">
+      <el-table-column label="系统禁用" v-if="visibleColumn('系统禁用')" width="110">
         <template #default="{ row }">
           <el-tag :type="normalizeStatus(row.status) === 1 ? 'success' : 'danger'">{{ normalizeStatus(row.status) === 1 ? '未禁用' : normalizeStatus(row.status) === 0 ? '已禁用' : '未知' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="用户删除" width="110">
+      <el-table-column label="用户删除" v-if="visibleColumn('用户删除')" width="110">
         <template #default="{ row }">
           <el-tag :type="row.isDeleted === '1' ? 'danger' : 'info'">{{ row.isDeleted === '1' ? '已删除' : row.isDeleted === '0' ? '未删除' : '未知' }}</el-tag>
         </template>
       </el-table-column>
     </el-table>
     </div>
+    <BundleUpgradeDialog ref="upgrade" />
     <div class="pagination-bar">
       <el-pagination
         background
@@ -206,6 +218,13 @@
 </template>
 
 <script setup lang="ts">
+import ListToolbar from '@/components/common/ListToolbar.vue'
+import {useListView} from '@/composables/useListView'
+import UserSummary from '@/components/users/UserSummary.vue'
+const detail=ref<UserInfo>()
+const {prefs,columns,visible:visibleColumn}=useListView('users',['用户名', '昵称', '邮箱', '登录标签', '购买应用数量', '激活数量', '注册时间（北京时间）', '最后登录（北京时间）', '注册入口', '注册方式', '角色', '会员身份', '系统禁用', '用户删除'])
+
+import BundleUpgradeDialog from '@/components/users/BundleUpgradeDialog.vue'
 import UserLoginTime from '@/components/users/UserLoginTime.vue'
 import UserMetricBadge from '@/components/users/UserMetricBadge.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
@@ -226,6 +245,7 @@ import { formatUserManagementTime } from '@/utils/userManagementTime'
 
 const route = useRoute(), router = useRouter()
 const overviewLabel = computed(() => typeof route.query.overviewLabel === 'string' ? route.query.overviewLabel : '用户明细')
+const upgrade = ref<InstanceType<typeof BundleUpgradeDialog>>()
 const overviewFilterDescriptions = computed(() => {
   const f = parseOverviewFilters(route.query)
   return [
@@ -258,7 +278,7 @@ const defaultSort = ref<{ prop: string; order: 'ascending' | 'descending' }>({ p
 
 const query = ref<UserPageQueryDTO>({
   pageNum: 1,
-  pageSize: 10,
+  pageSize: prefs.size,
   userId: undefined,
   username: undefined,
   roleId: undefined,
@@ -272,6 +292,14 @@ const searchUserIdText = ref('')
 
 const formatCount = (value?: number) => typeof value === 'number' ? value.toLocaleString() : '-'
 
+const savedFilters=computed(()=>({status:query.value.status,role:query.value.roleId,id:searchUserIdText.value.trim()||String(searchUserId.value||'')}))
+function applyFilters(f:Record<string,unknown>){
+  query.value.status=f.status===0||f.status===1?f.status:undefined
+  query.value.roleId=typeof f.role==='number'?f.role:undefined
+  searchUserId.value=undefined
+  searchUserIdText.value=typeof f.id==='string'?f.id:''
+  handleSearch()
+}
 const handleUserChange = (val?: number) => {
   searchUserIdText.value = ''
   query.value.userId = val
@@ -291,10 +319,13 @@ const roleFormatter = (row: any) => {
   return ''
 }
 
+let listRequest=0
 const fetchUsers = async () => {
+  const request=++listRequest
   loading.value = true
   try {
     const res = await pageUsers(query.value)
+    if(request!==listRequest)return
     if (res.code === 0 && res.data) {
       users.value = res.data.list
       total.value = res.data.total
@@ -302,9 +333,9 @@ const fetchUsers = async () => {
       ElMessage.error(res.msg || '获取用户列表失败')
     }
   } catch (e) {
-    ElMessage.error('获取用户列表失败')
+    if(request===listRequest) ElMessage.error('获取用户列表失败')
   } finally {
-    loading.value = false
+    if(request===listRequest) loading.value = false
   }
 }
 
@@ -351,6 +382,7 @@ const handlePageChange = (page: number) => {
 }
 
 const handleSizeChange = (size: number) => {
+  prefs.size = size
   query.value.pageSize = size
   query.value.pageNum = 1
   fetchUsers()

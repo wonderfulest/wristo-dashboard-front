@@ -86,7 +86,7 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
     // 顶级菜单组（如 "官网运营"、"设计"）
     const groupFirstPath = result.group.children.find(c => c.path)?.path
       || result.group.children[0]?.children?.[0]?.path
-    items.push({ title: result.group.title, path: groupFirstPath })
+    if (result.chain[0]?.title !== result.group.title) items.push({ title: result.group.title, path: groupFirstPath })
 
     // 中间层级（子菜单组）+ 当前页
     for (const node of result.chain) {

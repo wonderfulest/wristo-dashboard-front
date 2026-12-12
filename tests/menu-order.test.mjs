@@ -1,75 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import fs from 'node:fs'
+import ts from 'typescript'
+const transpile = (source) =>
+  ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
+    .outputText
+const menu = await import(
+  `data:text/javascript;base64,${Buffer.from(transpile(fs.readFileSync(new URL('../src/config/menu.ts', import.meta.url), 'utf8'))).toString('base64')}`
+)
 
-const source = await readFile(new URL('../src/config/menu.ts', import.meta.url), 'utf8')
-
-function getTopMenuKeys() {
-  return [...source.matchAll(/^    key: '([^']+)',$/gm)].map((match) => match[1])
-}
-
-function getDirectChildKeys(sectionKey) {
-  const sectionStart = source.indexOf(`key: '${sectionKey}'`)
-  const childrenStart = source.indexOf('children: [', sectionStart)
-  const nextSectionStart = source.indexOf("\n  {\n    key: '", childrenStart)
-  const sectionSource = source.slice(childrenStart, nextSectionStart === -1 ? undefined : nextSectionStart)
-
-  return [...sectionSource.matchAll(/^      \{ key: '([^']+)'/gm)].map((match) => match[1])
-}
-
-test('顶部菜单按业务流程组织', () => {
-  assert.deepEqual(getTopMenuKeys(), [
-    'home',
-    'marketing-growth',
-    'content-production',
-    'users-transactions',
-    'user-center',
-    'app-operations',
-    'iwatch',
-    'games',
-    'utilities',
-    'platform-operations',
-  ])
+test('导航分区与业务顺序稳定', () => {
+  assert.deepEqual(
+    menu.navigationSections.map((s) => s.start),
+    ['home', 'app-operations', 'marketing-growth', 'iwatch', 'system'],
+  )
+  assert.deepEqual(
+    menu.topMenus.map((g) => g.key),
+    [
+      'home',
+      'tasks',
+      'analytics',
+      'app-operations',
+      'content-production',
+      'user-center',
+      'users-transactions',
+      'merchants',
+      'marketing-growth',
+      'channels',
+      'credits-ai',
+      'service',
+      'iwatch',
+      'games',
+      'utilities',
+      'system',
+      'platform-operations',
+    ],
+  )
 })
-
-test('各业务域使用稳定的二级分组顺序', () => {
-  assert.deepEqual(getDirectChildKeys('home'), [
-    'dashboard-overview',
-    'dashboard-downloads',
-    'dashboard-sales',
-    'dashboard-activations',
-    'dashboard-launch',
-    'dashboard-value',
-  ])
-  assert.deepEqual(getDirectChildKeys('content-production'), [
-    'design-management',
-    'asset-resources',
-    'data-styles',
-    'theme-system',
-    'build-release',
-  ])
-  assert.deepEqual(getDirectChildKeys('app-operations'), [
-    'app-management',
-    'content-operations',
-    'garmin-ecosystem',
-    'search-operations',
-    'app-monitoring',
-  ])
-  assert.deepEqual(getDirectChildKeys('users-transactions'), [
-    'orders-entitlements',
-    'memberships-subscriptions',
-    'after-sales-promotions',
-    'merchant-settlement',
-  ])
+test('全部入口唯一且可以按地址反查', () => {
+  assert.equal(menu.menuPages.length, 114)
+  for (const page of menu.menuPages) {
+    assert.ok(page.context.startsWith(menu.resolveActiveTopMenu(page.path).title), page.path)
+    assert.ok(menu.searchPages(page.path).some((item) => item.key === page.key))
+  }
 })
-
-test('产品运营按产品线和公共资源分组', () => {
-  assert.deepEqual(getDirectChildKeys('marketing-growth'), [
-    'wechat-miniapp',
-    'ios-operations',
-    'overseas-website',
-    'cn-website',
-    'studio-operations',
-    'shared-resources',
-  ])
+test('搜索支持分组、路径、大小写和多个关键词', () => {
+  assert.deepEqual(
+    menu.searchPages('积分 ai 生成规则').map((p) => p.path),
+    ['/ops/watchface-rules'],
+  )
+  assert.equal(menu.searchPages('营销中心 邮件').length, 3)
+  assert.equal(menu.searchPages('无此页面').length, 0)
 })

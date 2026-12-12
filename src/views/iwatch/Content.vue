@@ -9,6 +9,28 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
 import DesignPreview from './DesignPreview.vue'
 import { checkDraft, type CheckIssue, emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
+import { pendingSubmissions, selectSubmission, type WatchSubmission } from '@/api/iwatch'
+const submissions = ref<WatchSubmission[]>([])
+const queue = ref(false)
+async function openQueue() {
+  busy.value = true
+  try { submissions.value = await pendingSubmissions(); queue.value = true }
+  catch (e) { ElMessage.error(e instanceof Error ? e.message : String(e)) }
+  finally { busy.value = false }
+}
+async function selectProposal(item: WatchSubmission) {
+  if (dirty.value || busy.value) return
+  busy.value = true
+  try {
+    const target = selected.value || 'studio-imports'
+    const result = await selectSubmission(item.id, draft.value.revision, target)
+    queue.value = false
+    ElMessage.success('已选入草稿 ' + result.productId + '，请检查版权、访问权限和设备验收状态')
+    await load()
+    selected.value = target
+  } catch (e) { ElMessage.error(e instanceof Error ? e.message : String(e)) }
+  finally { busy.value = false }
+}
 const showImport = ref(false)
 function imported(value: Draft, seriesID: string, uploaded: Asset[]) {
   draft.value = value; baseline.value = JSON.stringify(value); selected.value = seriesID
@@ -195,7 +217,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 <template>
   <main class="iwatch-content" v-loading="busy">
-    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="!ready || busy || !!editor || !!seriesEditor" @click="showImport = true">导入表盘</el-button><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
+    <el-dialog v-model="queue" title="创作者投稿" width="min(680px,94vw)">
+      <p>选入「{{ current?.name || 'Studio 选入' }}」后生成免费草稿。确认访问权限并完成验收后才可发布。</p>
+      <el-empty v-if="!submissions.length" description="暂无待处理投稿" />
+      <div v-for="item in submissions" :key="item.id">
+        <h4>{{ item.name }} · v{{ item.version }}</h4>
+        <p>{{ item.displayName }}（用户 {{ item.userId }}） · {{ new Date(item.submittedAt).toLocaleString() }}</p>
+        <el-button :disabled="busy || dirty" @click="selectProposal(item)">选入当前系列</el-button>
+      </div>
+    </el-dialog>
+    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="!ready || dirty || busy || !!editor || !!seriesEditor" @click="openQueue">创作者投稿</el-button><el-button :disabled="!ready || busy || !!editor || !!seriesEditor" @click="showImport = true">导入表盘</el-button><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
     <el-alert v-if="dirty" title="有未保存的修改。请先保存再生成手机验收链接；保存不会更新 App。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">

@@ -3,7 +3,7 @@
     <div class="section-heading"><div><span>ATTENTION</span><h2>待办与异常</h2></div><el-button link :loading="loading" @click="fetchCounts">刷新</el-button></div>
     <div class="inbox-grid">
       <button v-for="item in items" :key="item.path" class="inbox-card" :class="{ danger: item.danger && item.value > 0 }" @click="router.push(item.path)">
-        <div><strong>{{ item.error ? '!' : item.value }}</strong><span>{{ item.label }}</span></div>
+        <div><strong>{{ loading ? '…' : item.error ? '!' : item.value }}</strong><span>{{ item.label }}</span></div>
         <small>{{ item.error || item.note }}</small>
         <span class="arrow">→</span>
       </button>
@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import {taskCount} from '@/utils/taskSummary'
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchTicketPage } from '@/api/ticket'
@@ -32,12 +33,13 @@ const settle = async (key: keyof typeof state, task: Promise<number>) => {
 }
 
 const fetchCounts = async () => {
+  if(loading.value)return
   loading.value = true
   state.errors = {}
   await Promise.all([
-    settle('queue', getProductPackagingQueue('').then(r => r.data?.length || 0)),
-    settle('dead', getProductPackagingDeadQueue('').then(r => r.data?.length || 0)),
-    settle('tickets', fetchTicketPage({ pageNum: 1, pageSize: 1, statuses: ['open', 'resolved'] }).then(r => Number(r.data?.total) || 0)),
+    settle('queue', getProductPackagingQueue('').then(r => taskCount(r,true))),
+    settle('dead', getProductPackagingDeadQueue('').then(r => taskCount(r,true))),
+    settle('tickets', fetchTicketPage({ pageNum: 1, pageSize: 1, statuses: ['open', 'resolved'] }).then(r => taskCount(r,false))),
   ])
   loading.value = false
 }

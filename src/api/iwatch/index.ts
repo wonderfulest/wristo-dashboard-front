@@ -124,7 +124,13 @@ export async function getAssetThumbnail(id: string): Promise<Blob> {
 }
 
 export interface ReviewTicket { id: string; token: string; contentSHA256: string; revision: number; expiresAt: string }
-export const createReview = (revision: number, designID: string) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID }))
+export interface ReviewTask extends Omit<ReviewTicket, 'token'> {
+  reviewerId: number
+  active: boolean
+  reports: { id: string; hasScreenshot: boolean; device: string; watchOS: string; outcome: string; notes: string; submittedAt: string }[]
+}
+export const reviewHistory = (designID: string) => data<ReviewTask[]>(client.get(root + '/reviews', { params: { designID } }))
+export const createReview = (revision: number, designID: string, reviewerId: number) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID, reviewerId }))
 export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
 export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))
 
@@ -163,3 +169,21 @@ export interface WatchProductRow {
 }
 export const getWatchProducts = (name: string, page: number) =>
   data<WatchProductRow[]>(client.get('/api/admin/apple-watch/products', { params: { name, page } }))
+
+export interface WatchSubmission {
+  id: string
+  userId: number
+  name: string
+  version: number
+  displayName: string
+  submittedAt: string
+}
+export const pendingSubmissions = () => data<WatchSubmission[]>(client.get(root + '/submissions'))
+export const selectSubmission = (id: string, revision: number, seriesId: string) =>
+  data<{ productId: string }>(client.post(root + '/submissions/' + encodeURIComponent(id) + '/select', { revision, seriesId }))
+
+export async function reviewScreenshot(id: string) {
+  const response = await client.get<Blob>(root + '/reports/' + encodeURIComponent(id) + '/screenshot', { responseType: 'blob' })
+  if (!response.data.type.startsWith('image/jpeg')) throw new Error('无法读取截图')
+  return response.data
+}

@@ -5,6 +5,7 @@ import { redirectToSsoLogin } from '@/utils/ssoRedirect'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/dashboard/tasks', name: 'TaskCenter', component: () => import('@/views/dashboard/TaskCenter.vue'), meta: { requiresAuth: true } },
     { path: '/iwatch/overview', name: 'IwatchOverview', component: () => import('@/views/iwatch/Overview.vue'), meta: { requiresAuth: true } },
     { path: "/iwatch/reviews", name: "IwatchReviews", component: () => import("@/views/iwatch/ReviewQueue.vue"), meta: { requiresAuth: true } },
     { path: '/iwatch/content', name: 'IwatchContent', component: () => import('@/views/iwatch/Content.vue'), meta: { requiresAuth: true } },

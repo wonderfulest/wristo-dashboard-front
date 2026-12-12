@@ -281,6 +281,7 @@ import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import { getProduct } from '@/api/products'
+import {useRoute} from 'vue-router'
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { deleteProductPackagingLog, getProductPackagingLogsPage, requeueProductPackagingLog } from '@/api/products'
@@ -306,9 +307,10 @@ const pageSize = ref(10)
 const total = ref(0)
 
 // 搜索条件
-const searchProductId = ref<number>()
+const initialAppId=Number(useRoute().query.appId)
+const searchProductId = ref<number|undefined>(Number.isSafeInteger(initialAppId)&&initialAppId>0?initialAppId:undefined)
 const searchUserId = ref<number | undefined>(undefined)
-const searchStatus = ref<string[]>([
+const searchStatus = ref<string[]>(searchProductId.value?[]:[
   PACKAGING_STATUS.INIT,
   PACKAGING_STATUS.PENDING,
   PACKAGING_STATUS.FAILED

@@ -138,9 +138,18 @@
       <span>已选 {{ selectedProducts.length }} 个应用（仅当前页，翻页或搜索后清空）</span>
       <el-button type="primary" :disabled="!selectedProducts.length || selectedBatchSubmitting" @click="selectedBatchDialogVisible = true">操作选中应用</el-button>
     </div>
-    <ResponsiveTableShell mobile-mode="cards">
+    <ListToolbar title="表盘" :preferences="prefs" :columns="columns" :total="total" :loading="loading"
+ :filters="savedFilters" :allow-save="true" @apply="applyFilters" @refresh="fetchProducts">
+<el-button text @click="applyFilters({})">重置筛选</el-button>
+<el-button text @click="applyFilters({status:1})">已上线</el-button>
+<el-button text @click="applyFilters({state:'unclassified'})">未分类</el-button>
+</ListToolbar>
+<el-drawer title="表盘详情" :model-value="!!detail" size="min(660px,100vw)" @close="detail=undefined">
+<ProductSummary v-if="detail" :key="detail.appId" :product="detail"/>
+</el-drawer>
+<ResponsiveTableShell mobile-mode="cards">
       <template #table>
-        <el-table ref="productTable" :data="products" row-key="appId" style="width: 100%" v-loading="loading" @selection-change="selectedProducts = $event">
+        <el-table ref="productTable" :data="products" :size="prefs.density" :data-density="prefs.density" row-key="appId" style="width: 100%" v-loading="loading" @selection-change="selectedProducts = $event">
       <TableActionColumn :selection="batchMode">
         <template #default="{ row }">
           <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -202,14 +211,14 @@
         </template>
       </TableActionColumn>
 
-          <el-table-column prop="appId" label="ID" width="80" />
+          <el-table-column prop="appId" label="ID" width="106"><template #default="{row}"><el-button link type="primary" title="表盘详情" @click="detail=row">{{row.appId}}</el-button></template></el-table-column>
           <el-table-column label="商品信息" min-width="320">
             <template #default="{ row }">
               <AppProductInfo :product="row" :thumb-size="56" />
             </template>
           </el-table-column>
 
-      <el-table-column label="作者" width="80">
+      <el-table-column label="作者" v-if="visibleColumn('作者')" width="80">
         <template #default="{ row }">
           {{ row.user?.username || '-' }}
         </template>
@@ -225,8 +234,8 @@
         </template>
       </el-table-column> -->
 
-      <el-table-column label="分类" width="220"><template #default="{ row }"><el-tag v-for="c in row.categories" :key="c.id">{{ c.nameI18n?.zh || c.name }}</el-tag><span v-if="!row.categories?.length">未分类</span><el-tag v-if="row.categories?.length > 3" type="warning">超过 3 个</el-tag><el-button link @click="openCategoryBatch([row])">编辑</el-button></template></el-table-column>
-      <el-table-column label="标签" width="220">
+      <el-table-column label="分类" v-if="visibleColumn('分类')" width="220"><template #default="{ row }"><el-tag v-for="c in row.categories" :key="c.id">{{ c.nameI18n?.zh || c.name }}</el-tag><span v-if="!row.categories?.length">未分类</span><el-tag v-if="row.categories?.length > 3" type="warning">超过 3 个</el-tag><el-button link @click="openCategoryBatch([row])">编辑</el-button></template></el-table-column>
+      <el-table-column label="标签" v-if="visibleColumn('标签')" width="220">
         <template #default="{ row }">
           <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px;">
             <el-tag
@@ -247,32 +256,32 @@
           </span>
         </template>
       </el-table-column>
-      <el-table-column prop="download" label="下载量" width="80">
+      <el-table-column prop="download" label="下载量" v-if="visibleColumn('下载量')" width="80">
         <template #default="{ row }">
           {{ row.download }}
         </template>
       </el-table-column>
-      <el-table-column prop="purchase" label="购买量" width="80">
+      <el-table-column prop="purchase" label="购买量" v-if="visibleColumn('购买量')" width="80">
         <template #default="{ row }">
           {{ row.purchase ?? '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="price" label="价格" width="80">
+      <el-table-column prop="price" label="价格" v-if="visibleColumn('价格')" width="80">
         <template #default="{ row }">
           ${{ row.price }}
         </template>
       </el-table-column>
-      <el-table-column prop="trialLasts" label="试用时长" width="100">
+      <el-table-column prop="trialLasts" label="试用时长" v-if="visibleColumn('试用时长')" width="100">
         <template #default="{ row }">
           {{ row.trialLasts === -1 ? '永远不弹码' : `${row.trialLasts}小时` }}
         </template>
       </el-table-column>
-      <el-table-column prop="createdAt" label="创建时间" width="120">
+      <el-table-column prop="createdAt" label="创建时间" v-if="visibleColumn('创建时间')" width="120">
         <template #default="{ row }">
           {{ formatDate(row.createdAt) }}
         </template>
       </el-table-column>
-      <el-table-column prop="lastGoLive" label="上线时间" width="120">
+      <el-table-column prop="lastGoLive" label="上线时间" v-if="visibleColumn('上线时间')" width="120">
         <template #default="{ row }">
           {{ formatProductGoLive(row.lastGoLive, formatDate) }}
         </template>
@@ -332,7 +341,7 @@
           </template>
           <template #actions="{ item: row }">
             <template v-if="!batchMode">
-            <el-button size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button size="small" @click="detail=row">详情</el-button><el-button size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button type="primary" link :disabled="!row.garminStoreUrl" @click="openStore(row)">打开商店</el-button>
             <el-button type="primary" link :disabled="!row.garminStoreUrl" @click="copyToClipboard(row.garminStoreUrl)">复制链接</el-button>
             <el-button type="primary" link @click="copyAppMeta(row)">复制信息</el-button>
@@ -824,6 +833,12 @@
 </template>
 
 <script setup lang="ts">
+import ListToolbar from '@/components/common/ListToolbar.vue'
+import {useListView} from '@/composables/useListView'
+import ProductSummary from './components/ProductSummary.vue'
+const detail=ref<Product>()
+const {prefs,columns,visible:visibleColumn}=useListView('products',['作者', '分类', '标签', '下载量', '购买量', '价格', '试用时长', '创建时间', '上线时间'])
+
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import { appSearchParams } from '@/utils/appSearch'
@@ -967,7 +982,7 @@ const submitSelectedBatch = async () => {
 }
 
 const currentPage = ref(1)
-const pageSize = ref(10)
+const pageSize = ref(prefs.size)
 const total = ref(0)
 const route = useRoute()
 const independentCategories = ref<Category[]>([])
@@ -1094,6 +1109,20 @@ const createdAtPresetOptions = [
   { label: '上月', value: 'lastMonth' },
 ]
 
+const savedFilters=computed(()=>({keyword:searchName.value,status:selectedStatus.value,tag:selectedTagId.value,category:selectedIndependentCategoryId.value,state:categoryState.value,creator:selectedCreatorId.value,live:goLivePreset.value,preset:createdAtPreset.value,range:createdAtRange.value,sort:sortOrder.value}))
+function applyFilters(f:Record<string,unknown>){
+ searchName.value=typeof f.keyword==='string'?f.keyword:''
+ selectedStatus.value=f.status===1||f.status===0?f.status:undefined
+ selectedTagId.value=typeof f.tag==='number'?f.tag:undefined
+ selectedIndependentCategoryId.value=typeof f.category==='number'?f.category:undefined
+ selectedCreatorId.value=typeof f.creator==='number'?f.creator:undefined
+ categoryState.value=f.state==='unclassified'||f.state==='over_limit'?f.state:undefined
+ goLivePreset.value=typeof f.live==='string'?f.live:''
+ createdAtPreset.value=typeof f.preset==='string'?f.preset:''
+ createdAtRange.value=createdAtPreset.value?buildDateRange(createdAtPreset.value):Array.isArray(f.range)&&f.range.length===2?[f.range[0],f.range[1]]:null
+ sortOrder.value=typeof f.sort==='string'&&/^(created_at|last_go_live|updated_at|download):(asc|desc)$/.test(f.sort)?f.sort:'created_at:desc'
+ handleSearch()
+}
 const handleSearch = () => {
   currentPage.value = 1
   fetchProducts()
@@ -1237,10 +1266,12 @@ const handleResetAllStoreWeights = async () => {
 }
 
 // 获取商品列表
+let listRequest=0
 const fetchProducts = async () => {
   const goLiveRange = buildDateRange(goLivePreset.value)
   productTable.value?.clearSelection()
   selectedProducts.value = []
+  const request=++listRequest
   loading.value = true
   try {
     const query: ProductPageQuery = {
@@ -1260,6 +1291,7 @@ const fetchProducts = async () => {
       createdAtEnd: createdAtRange.value?.[1] ? `${createdAtRange.value[1]} 23:59:59` : undefined,
     }
     const res = await fetchProductPage(query)
+    if(request!==listRequest)return
     if (res.code === 0) {
       appliedProductQuery.value = query
       products.value = res.data?.list || []
@@ -1268,9 +1300,9 @@ const fetchProducts = async () => {
       ElMessage.error(res.msg || '获取商品列表失败')
     }
   } catch (error) {
-    ElMessage.error('获取商品列表失败')
+    if(request===listRequest) ElMessage.error('获取商品列表失败')
   } finally {
-    loading.value = false
+    if(request===listRequest) loading.value = false
   }
 }
 
@@ -1508,6 +1540,7 @@ const handleSubmit = async () => {
 
 // 分页相关
 const handleSizeChange = (val: number) => {
+  prefs.size = val
   pageSize.value = val
   fetchProducts()
 }
