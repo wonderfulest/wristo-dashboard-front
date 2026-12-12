@@ -107,17 +107,17 @@
       </el-table-column>
       <el-table-column prop="purchasedAppCount" label="购买应用数量" width="140" align="right">
         <template #header><el-tooltip content="有效单应用购买记录，按应用去重；不含退款和套装订单">购买应用数量</el-tooltip></template>
-        <template #default="{ row }">{{ formatCount(row.purchasedAppCount) }}</template>
+        <template #default="{ row }"><UserMetricBadge :value="row.purchasedAppCount" /></template>
       </el-table-column>
       <el-table-column prop="activationCount" label="激活数量" width="120" align="right">
         <template #header><el-tooltip content="累计激活记录数（含历史记录），排除测试记录；同一应用可有多条记录">激活数量</el-tooltip></template>
-        <template #default="{ row }">{{ formatCount(row.activationCount) }}</template>
+        <template #default="{ row }"><UserMetricBadge :value="row.activationCount" /></template>
       </el-table-column>
       <el-table-column prop="createdAt" label="注册时间（北京时间）" width="210" sortable="custom">
         <template #default="{ row }">{{ formatUserManagementTime(row.createdAt, 'beijing') }}</template>
       </el-table-column>
       <el-table-column prop="lastLoginTime" label="最后登录（北京时间）" width="210" sortable="custom">
-        <template #default="{ row }">{{ formatUserManagementTime(row.lastLoginTime, 'utc') }}</template>
+        <template #default="{ row }"><UserLoginTime :value="row.lastLoginTime" /></template>
       </el-table-column>
       <el-table-column label="注册入口" width="150">
         <template #default="{ row }">{{ registrationSourceLabels[row.registrationSource] || '未知' }}</template>
@@ -206,6 +206,8 @@
 </template>
 
 <script setup lang="ts">
+import UserLoginTime from '@/components/users/UserLoginTime.vue'
+import UserMetricBadge from '@/components/users/UserMetricBadge.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, onMounted, computed, watch } from 'vue'

@@ -16,21 +16,15 @@
       <TableActionColumn><template #default="{ row }"><el-button size="small" @click="openRow(row)">详情</el-button><el-button v-if="row.contactId" size="small" @click="editRow(row.contactId)">编辑</el-button></template></TableActionColumn>
       <el-table-column label="用户 / 联系人" min-width="250"><template #default="{ row }"><el-button link type="primary" @click="openRow(row)">{{ row.displayName || row.instagram || '未命名' }}</el-button><div class="secondary">{{ row.email || '暂无邮箱' }}</div><el-tag size="small" :type="row.userId ? 'success' : 'info'">{{ row.userId ? '已关联 / 注册用户' : '外部联系人' }}</el-tag></template></el-table-column>
       <el-table-column label="性别" width="80"><template #default="{ row }">{{ genders[row.gender as keyof typeof genders] || '未知' }}</template></el-table-column>
-      <el-table-column label="Instagram" min-width="180"><template #default="{ row }"><el-link v-if="row.instagram" type="primary" :href="`https://www.instagram.com/${encodeURIComponent(row.instagram)}/`" target="_blank" rel="noopener noreferrer">@{{ row.instagram }}</el-link><span v-else>暂无</span></template></el-table-column>
-      <el-table-column label="粉丝区间" min-width="180"><template #default="{ row }">{{ followerRanges[row.followerRange as keyof typeof followerRanges] || '未知' }}<div v-if="row.followerCount != null" class="secondary">{{ row.followerCount.toLocaleString() }}</div></template></el-table-column>
-      <el-table-column prop="source" label="获取来源" min-width="120" />
-      <el-table-column prop="owner" label="负责人" min-width="100" />
-      <el-table-column label="合作进展" min-width="140"><template #default="{ row }"><el-tag v-if="row.contactId">{{ collaborationStatuses[row.status as keyof typeof collaborationStatuses] || '未联系' }}</el-tag><span v-else>暂无</span><div v-if="row.contactId" class="secondary">{{ row.status === 'completed' ? roundLabel(row.completedCount || 1) : (row.status === 'not_contacted' && !row.completedCount ? '尚未开始合作' : roundLabel((row.completedCount || 0) + 1)) }} · 已完成 {{ row.completedCount || 0 }} 次</div></template></el-table-column>
-      <el-table-column label="下次跟进" min-width="170"><template #default="{ row }">{{ row.nextFollowUpAt ? formatDateTime(row.nextFollowUpAt) : '暂无' }}</template></el-table-column>
       <el-table-column prop="userId" label="Wristo 用户 ID" min-width="140" sortable="custom" />
       <template v-if="query.scope !== 'external'">
-        <el-table-column prop="purchaseCount" label="购买次数" min-width="120" sortable="custom"><template #default="{ row }">{{ row.userId ? row.purchaseCount ?? '暂无' : '暂无关联数据' }}</template></el-table-column>
-        <el-table-column prop="trialCount" label="试用次数" min-width="120" sortable="custom"><template #default="{ row }">{{ row.userId ? row.trialCount ?? '暂无' : '暂无关联数据' }}</template></el-table-column>
+        <el-table-column prop="purchaseCount" label="购买次数" min-width="120" sortable="custom"><template #default="{ row }"><UserMetricBadge :value="row.userId ? row.purchaseCount : undefined" :empty-text="row.userId ? '暂无' : '暂无关联数据'" /></template></el-table-column>
+        <el-table-column prop="trialCount" label="试用次数" min-width="120" sortable="custom"><template #default="{ row }"><UserMetricBadge :value="row.userId ? row.trialCount : undefined" :empty-text="row.userId ? '暂无' : '暂无关联数据'" /></template></el-table-column>
         <el-table-column prop="lastPurchaseTime" label="最近购买" min-width="180" sortable="custom"><template #default="{ row }">{{ row.lastPurchaseTime ? formatDateTime(row.lastPurchaseTime) : '暂无' }}</template></el-table-column>
-        <el-table-column label="套餐" min-width="120"><template #default="{ row }">{{ row.hasBundle === 1 ? '持有套餐' : row.hasBundle === 0 ? '未持有套餐' : '暂无' }}</template></el-table-column>
+        <el-table-column label="套餐" min-width="120"><template #default="{ row }"><UserMetricBadge kind="bundle" :value="row.hasBundle" /></template></el-table-column>
         <el-table-column prop="country" label="国家" min-width="110" />
         <el-table-column prop="watchModel" label="设备型号" min-width="150" />
-        <el-table-column label="最近登录" min-width="180"><template #default="{ row }">{{ row.lastLoginTime ? formatDateTime(row.lastLoginTime) : '暂无' }}</template></el-table-column>
+        <el-table-column label="最近登录" min-width="180"><template #default="{ row }"><UserLoginTime :value="row.lastLoginTime" /></template></el-table-column>
         <el-table-column prop="updatedAt" label="更新时间" min-width="180" sortable="custom"><template #default="{ row }">{{ row.updatedAt ? formatDateTime(row.updatedAt) : '暂无' }}</template></el-table-column>
       </template>
       <template #empty><el-empty description="暂无符合条件的画像" /></template>
@@ -42,6 +36,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import UserLoginTime from '@/components/users/UserLoginTime.vue'
+import UserMetricBadge from '@/components/users/UserMetricBadge.vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage, type TableInstance } from 'element-plus'
 import { formatDateTime } from '@/utils/date'
@@ -55,7 +51,6 @@ const emit = defineEmits<{ 'open-profile': [id: string] }>()
 const initialQuery = (): ContactQuery => ({ scope: 'all', pageNum: 1, pageSize: 20, keyword: '', gender: '', source: '', followerRange: '', owner: '', status: '', dueOnly: false })
 const query = ref(initialQuery()), rows = ref<ProfileRow[]>([]), total = ref(0), loading = ref(false), errorMessage = ref('')
 const editor = ref<InstanceType<typeof ContactEditor>>(), importer = ref<InstanceType<typeof ContactImport>>(), detail = ref<InstanceType<typeof ContactDetail>>()
-const roundLabel = (round: number) => round <= 1 ? '首次合作' : round === 2 ? '第二次合作' : '第三次及以上'
 let requestVersion = 0
 async function reload() {
   const version = ++requestVersion; loading.value = true; errorMessage.value = ''

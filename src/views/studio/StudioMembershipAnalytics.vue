@@ -139,7 +139,7 @@
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
       <el-table-column label="最近登录" width="170">
-        <template #default="{ row }">{{ formatTime(row.lastLoginTime) || '-' }}</template>
+        <template #default="{ row }"><UserLoginTime :value="row.lastLoginTime" /></template>
       </el-table-column>
     </el-table>
 
@@ -159,6 +159,7 @@
 </template>
 
 <script setup lang="ts">
+import UserLoginTime from '@/components/users/UserLoginTime.vue'
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'

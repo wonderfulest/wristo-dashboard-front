@@ -30,14 +30,14 @@
           <el-descriptions-item label="邮箱">{{ selected.email || '暂无' }} <el-tag v-if="selected.email" size="small" :type="selected.emailVerified ? 'success' : 'info'">{{ selected.emailVerified === true ? '已验证' : selected.emailVerified === false ? '未验证' : '验证状态未知' }}</el-tag></el-descriptions-item>
           <el-descriptions-item label="注册时间">{{ dateTime(selected.registeredAt) }}</el-descriptions-item>
           <el-descriptions-item label="注册来源">{{ selected.registrationSource || '暂无' }}</el-descriptions-item>
-          <el-descriptions-item label="最近登录">{{ dateTime(selected.lastLoginTime) }} · {{ loginRecency(selected.lastLoginTime) }}</el-descriptions-item>
+          <el-descriptions-item label="最近登录"><UserLoginTime :value="selected.lastLoginTime" /></el-descriptions-item>
         </el-descriptions>
         <p class="secondary">登录信息来自用户账号记录；最近登录不代表最近使用或在线状态。</p>
         <h3>购买与试用</h3>
         <div class="metric-grid">
-          <div><span>购买次数</span><strong>{{ selected.purchaseCount ?? '暂无' }}</strong></div>
-          <div><span>试用次数</span><strong>{{ selected.trialCount ?? '暂无' }}</strong></div>
-          <div><span>套餐持有情况</span><strong>{{ bundleLabel(selected.hasBundle) }}</strong></div>
+          <div><span class="metric-label">购买次数</span><UserMetricBadge :value="selected.purchaseCount" /></div>
+          <div><span class="metric-label">试用次数</span><UserMetricBadge :value="selected.trialCount" /></div>
+          <div><span class="metric-label">套餐持有情况</span><UserMetricBadge kind="bundle" :value="selected.hasBundle" /></div>
         </div>
         <el-descriptions :column="1" border>
           <el-descriptions-item label="最近购买时间">{{ dateTime(selected.lastPurchaseTime) }}</el-descriptions-item>
@@ -74,9 +74,10 @@
 </template>
 
 <script setup lang="ts">
+import UserLoginTime from '@/components/users/UserLoginTime.vue'
+import UserMetricBadge from '@/components/users/UserMetricBadge.vue'
 import UserContentPreferences from './components/UserContentPreferences.vue'
 import UserProfileRecords from './components/UserProfileRecords.vue'
-import { loginRecency } from './components/userProfileDisplay.mjs'
 import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import MarketingContacts from './components/MarketingContacts.vue'
 import { ref, watch } from 'vue'
@@ -116,7 +117,6 @@ const currentId = ref<number | null>(null)
 const formUserId = ref('')
 const form = ref<UserProfileUpdateDTO>({})
 const dateTime = (value?: string) => value ? formatDateTime(value) : '暂无'
-const bundleLabel = (value?: number) => value === 1 ? '持有套餐' : value === 0 ? '未持有套餐' : '暂无'
 const genderLabel = (value?: string) => ({ male: '男', female: '女', other: '其他' }[value || ''] || value || '暂无')
 const categories = (value?: string): string[] => {
   if (!value?.trim()) return []
@@ -218,8 +218,7 @@ h2 { margin: 0; font-size: 22px; color: var(--el-text-color-primary); }
 h3 { font-size: 15px; margin: 24px 0 12px; }
 .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
 .metric-grid > div { padding: 16px; background: var(--el-fill-color-light); border-radius: 8px; }
-.metric-grid span { display: block; color: var(--el-text-color-secondary); font-size: 13px; margin-bottom: 12px; }
-.metric-grid strong { font-size: 22px; }
+.metric-grid .metric-label { display: block; color: var(--el-text-color-secondary); font-size: 13px; margin-bottom: 12px; }
 .account-cell { display: flex; align-items: center; gap: 10px; }
 .account-cell > div { min-width: 0; overflow-wrap: anywhere; }
 .account-cell .el-avatar { flex-shrink: 0; }
