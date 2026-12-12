@@ -186,8 +186,16 @@ watch(() => route.query.userId, async (value) => {
     const res = await getUserProfileByUser(userId)
     if (version !== profileRequestVersion) return
     if (res.code !== 0) throw new Error(res.msg || '获取画像失败')
-    if (!res.data) return ElMessage.info('该用户暂无画像')
-    openDetail(res.data)
+    if (res.data) {
+      openDetail(res.data)
+      return
+    }
+    const created = await createUserProfile({ userId })
+    if (version !== profileRequestVersion) return
+    if (created.code !== 0 || !created.data) throw new Error(created.msg || '创建画像失败')
+    openDetail(created.data)
+    ElMessage.success('已为该用户创建画像')
+    await fetchPage()
   } catch (error) {
     if (version === profileRequestVersion) ElMessage.error(error instanceof Error ? error.message : '获取画像失败')
   }

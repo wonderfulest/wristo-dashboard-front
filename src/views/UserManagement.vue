@@ -77,7 +77,7 @@
     <el-table :data="users" style="width: 100%" :loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
       <TableActionColumn>
         <template #default="scope">
-          <el-button size="small" @click="router.push({ path: '/marketing/user-profiles', query: { userId: scope.row.id } })">打开画像</el-button>
+          <el-button tag="a" size="small" :href="router.resolve({ path: '/marketing/user-profiles', query: { userId: scope.row.id } }).href" target="_blank" rel="noopener noreferrer">打开画像</el-button>
           <el-button size="small" :disabled="scope.row.isDeleted === '1'" @click="handleEdit(scope.row)">编辑</el-button>
         </template>
       </TableActionColumn>
