@@ -79,9 +79,10 @@ import UserProfileRecords from './components/UserProfileRecords.vue'
 import { loginRecency } from './components/userProfileDisplay.mjs'
 import MarketingWorkflowNav from './components/MarketingWorkflowNav.vue'
 import MarketingContacts from './components/MarketingContacts.vue'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { refreshAllUserProfiles, getUserProfile, deleteUserProfile, createUserProfile, updateUserProfile, type UserProfileVO, type UserProfileUpdateDTO } from '@/api/user-profile'
+import { refreshAllUserProfiles, getUserProfile, getUserProfileByUser, deleteUserProfile, createUserProfile, updateUserProfile, type UserProfileVO, type UserProfileUpdateDTO } from '@/api/user-profile'
 import { formatDateTime, formatDate } from '@/utils/date'
 
 const refreshing = ref(false)
@@ -172,6 +173,25 @@ const handleSave = async () => {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败') }
   finally { saving.value = false }
 }
+
+const route = useRoute()
+watch(() => route.query.userId, async (value) => {
+  const version = ++profileRequestVersion
+  detailVisible.value = false
+  selected.value = undefined
+  if (value == null) return
+  const userId = typeof value === 'string' ? parseUserId(value) : undefined
+  if (userId === undefined) return ElMessage.warning('请输入有效的用户 ID')
+  try {
+    const res = await getUserProfileByUser(userId)
+    if (version !== profileRequestVersion) return
+    if (res.code !== 0) throw new Error(res.msg || '获取画像失败')
+    if (!res.data) return ElMessage.info('该用户暂无画像')
+    openDetail(res.data)
+  } catch (error) {
+    if (version === profileRequestVersion) ElMessage.error(error instanceof Error ? error.message : '获取画像失败')
+  }
+}, { immediate: true })
 </script>
 
 <style scoped>

@@ -77,6 +77,7 @@
     <el-table :data="users" style="width: 100%" :loading="loading" :default-sort="defaultSort" @sort-change="handleSortChange">
       <TableActionColumn>
         <template #default="scope">
+          <el-button size="small" @click="router.push({ path: '/marketing/user-profiles', query: { userId: scope.row.id } })">打开画像</el-button>
           <el-button size="small" :disabled="scope.row.isDeleted === '1'" @click="handleEdit(scope.row)">编辑</el-button>
         </template>
       </TableActionColumn>
@@ -95,7 +96,9 @@
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column prop="createdAt" label="注册时间（UTC）" width="190" sortable="custom" />
+      <el-table-column prop="createdAt" label="注册时间（北京时间）" width="210" sortable="custom">
+        <template #default="{ row }">{{ formatUserManagementTime(row.createdAt, 'beijing') }}</template>
+      </el-table-column>
       <el-table-column label="App 登录标签" min-width="200">
         <template #default="{ row }">
           <el-tag v-if="row.iosAppLoggedIn" size="small">iOS App 已登录</el-tag>
@@ -103,7 +106,9 @@
           <span v-if="!row.iosAppLoggedIn && !row.androidAppLoggedIn">—</span>
         </template>
       </el-table-column>
-      <el-table-column prop="lastLoginTime" label="最后登录（UTC）" width="190" sortable="custom" />
+      <el-table-column prop="lastLoginTime" label="最后登录（北京时间）" width="210" sortable="custom">
+        <template #default="{ row }">{{ formatUserManagementTime(row.lastLoginTime, 'utc') }}</template>
+      </el-table-column>
       <el-table-column label="注册入口" width="150">
         <template #default="{ row }">{{ registrationSourceLabels[row.registrationSource] || '未知' }}</template>
       </el-table-column>
@@ -115,7 +120,7 @@
         <template #default="{ row }">
           <template v-if="row.premium?.active">
             <el-tag type="warning">Wristo Premium</el-tag>
-            <div>{{ row.premium.lifetime ? '终身会员' : `有效期至 ${new Date(row.premium.expiresAt).toLocaleDateString('zh-CN')}` }}</div>
+            <div>{{ row.premium.lifetime ? '终身会员' : `有效期至（北京时间）${formatUserManagementTime(row.premium.expiresAt).slice(0, 10)}` }}</div>
           </template>
           <span v-else>—</span>
         </template>
@@ -205,13 +210,15 @@ import type { UserPageQueryDTO } from '@/api/user'
 import UserSelect from '@/components/users/UserSelect.vue'
 import { registrationSourceLabels, registrationMethodLabels, parseOverviewFilters } from '@/components/users/userOverview.mjs'
 
+import { formatUserManagementTime } from '@/utils/userManagementTime'
+
 const route = useRoute(), router = useRouter()
 const overviewLabel = computed(() => typeof route.query.overviewLabel === 'string' ? route.query.overviewLabel : '用户明细')
 const overviewFilterDescriptions = computed(() => {
   const f = parseOverviewFilters(route.query)
   return [
-    f.createdFrom && `注册时间 ≥ ${f.createdFrom} UTC`, f.createdBefore && `注册时间 < ${f.createdBefore} UTC`,
-    f.loginFrom && `最后登录 ≥ ${f.loginFrom} UTC`, f.loginBefore && `最后登录 < ${f.loginBefore} UTC`,
+    f.createdFrom && `注册时间 ≥ ${formatUserManagementTime(f.createdFrom, 'utc')} 北京时间`, f.createdBefore && `注册时间 < ${formatUserManagementTime(f.createdBefore, 'utc')} 北京时间`,
+    f.loginFrom && `最后登录 ≥ ${formatUserManagementTime(f.loginFrom, 'utc')} 北京时间`, f.loginBefore && `最后登录 < ${formatUserManagementTime(f.loginBefore, 'utc')} 北京时间`,
     f.registrationSource && `注册入口：${registrationSourceLabels[f.registrationSource] || f.registrationSource}`,
     f.registrationMethod && `注册方式：${registrationMethodLabels[f.registrationMethod] || f.registrationMethod}`,
     f.status != null && `账号状态：${f.status === 1 ? '正常' : '禁用'}`,
