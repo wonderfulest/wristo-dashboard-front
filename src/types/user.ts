@@ -51,6 +51,8 @@ export interface UserInfo {
   status: number
   createdAt: string
   updatedAt: string
+  purchasedAppCount?: number
+  activationCount?: number
   iosAppLoggedIn?: boolean
   androidAppLoggedIn?: boolean
   lastLoginTime: string | null

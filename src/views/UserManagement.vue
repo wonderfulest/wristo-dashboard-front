@@ -96,15 +96,25 @@
           <span v-else>—</span>
         </template>
       </el-table-column>
+      <el-table-column label="登录标签" min-width="200">
+        <template #default="{ row }">
+          <div class="login-tags">
+            <el-tag v-if="row.iosAppLoggedIn" size="small">iOS App 已登录</el-tag>
+            <el-tag v-if="row.androidAppLoggedIn" size="small" type="success">Android App 已登录</el-tag>
+            <span v-if="!row.iosAppLoggedIn && !row.androidAppLoggedIn">—</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="purchasedAppCount" label="购买应用数量" width="140" align="right">
+        <template #header><el-tooltip content="有效单应用购买记录，按应用去重；不含退款和套装订单">购买应用数量</el-tooltip></template>
+        <template #default="{ row }">{{ formatCount(row.purchasedAppCount) }}</template>
+      </el-table-column>
+      <el-table-column prop="activationCount" label="激活数量" width="120" align="right">
+        <template #header><el-tooltip content="累计激活记录数（含历史记录），排除测试记录；同一应用可有多条记录">激活数量</el-tooltip></template>
+        <template #default="{ row }">{{ formatCount(row.activationCount) }}</template>
+      </el-table-column>
       <el-table-column prop="createdAt" label="注册时间（北京时间）" width="210" sortable="custom">
         <template #default="{ row }">{{ formatUserManagementTime(row.createdAt, 'beijing') }}</template>
-      </el-table-column>
-      <el-table-column label="App 登录标签" min-width="200">
-        <template #default="{ row }">
-          <el-tag v-if="row.iosAppLoggedIn" size="small">iOS App 已登录</el-tag>
-          <el-tag v-if="row.androidAppLoggedIn" size="small" type="success">Android App 已登录</el-tag>
-          <span v-if="!row.iosAppLoggedIn && !row.androidAppLoggedIn">—</span>
-        </template>
       </el-table-column>
       <el-table-column prop="lastLoginTime" label="最后登录（北京时间）" width="210" sortable="custom">
         <template #default="{ row }">{{ formatUserManagementTime(row.lastLoginTime, 'utc') }}</template>
@@ -463,6 +473,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.login-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-setting-hint { color: #909399; font-size: 12px; margin: 8px 0 0; }
 .overview-filter { margin-bottom: 16px; }
 .user-management-page {
