@@ -125,11 +125,19 @@ function openHome() {
   --el-menu-base-level-padding: 14px;
 }
 .section {
-  margin: 13px 15px 5px;
+  margin: 16px 15px 5px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 11px;
   font-weight: 600;
   color: #75857e;
   letter-spacing: 0.08em;
+}
+.el-menu:not(.el-menu--collapse) .section::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
 }
 .el-menu--collapse .section {
   border-top: 1px solid var(--line);
@@ -147,13 +155,27 @@ function openHome() {
   color: var(--accent);
   font-weight: 600;
 }
+.el-menu:not(.el-menu--collapse) :deep(.el-sub-menu.is-opened > .el-sub-menu__title) {
+  background: #f2f6f4;
+  font-weight: 600;
+}
+.el-menu:not(.el-menu--collapse) :deep(.el-menu--inline) {
+  margin: 3px 0 6px 37px;
+  border-left: 1px solid #dce6e1;
+}
 :deep(.el-menu-item-group__title) {
-  padding: 10px 0 4px 34px !important;
+  padding: 10px 7px 4px 16px !important;
   font-size: 12px;
+  font-weight: 600;
+  color: #61766d;
 }
 :deep(.el-sub-menu .el-menu-item) {
   min-width: 0;
-  padding: 0 7px 0 34px !important;
+  padding: 0 7px 0 16px !important;
+}
+:deep(.el-menu-item-group > ul) {
+  margin: 0 0 5px 15px;
+  border-left: 1px solid #dce6e1;
 }
 .destination {
   font-size: 13px;

@@ -1,6 +1,26 @@
 <template>
   <div class="activation-page">
     <DashboardFilterBar eyebrow="ACTIVATION ANALYTICS" title="激活分析" description="查看激活平台、六位码激活趋势、权益来源与用户激活排行" />
+    <el-card shadow="never">
+      <el-collapse v-model="expanded" accordion @change="loadRanking">
+        <el-collapse-item name="accounts" title="激活账号排行 · 按当前有效应用数">
+          <div class="heading">
+            <span class="muted">统计全部已购买、套餐购买和订阅状态的不同应用，不受下方日期和应用筛选影响。点击邮箱查看详情和收回激活。</span>
+            <el-select v-model="rankingLimit" aria-label="排行人数" style="width: 120px" @change="loadRanking">
+              <el-option v-for="n in [10, 20, 50, 100]" :key="n" :value="n" :label="'Top ' + n" />
+            </el-select>
+          </div>
+          <el-alert v-if="rankingError" title="排行加载失败，请重新展开重试" type="error" :closable="false" />
+          <el-table v-else v-loading="rankingLoading" :data="rankingRows" max-height="480" empty-text="暂无有效激活">
+            <el-table-column type="index" label="排名" width="70" />
+            <el-table-column label="邮箱账号" min-width="220">
+              <template #default="{ row }"><router-link :to="activationDetailRoute(row.email)" style="color: #168456">{{ row.email }}</router-link></template>
+            </el-table-column>
+            <el-table-column prop="activatedAppCount" label="有效应用数" width="120" align="right" />
+          </el-table>
+        </el-collapse-item>
+      </el-collapse>
+    </el-card>
     <section class="filters">
       <div class="heading">
         <el-radio-group v-model="quickDays" size="small" @change="applyQuickRange"><el-radio-button :label="7">近 7 天</el-radio-button><el-radio-button :label="30">近 30 天</el-radio-button><el-radio-button :label="90">近 90 天</el-radio-button></el-radio-group>
@@ -108,6 +128,7 @@ import ActivationChart from '@/components/dashboard/ActivationChart.vue'
 import { activationSources, activationSummary, activationPercent as percent } from '@/components/dashboard/activationCharts.mjs'
 import type { DashboardFilter } from '@/components/dashboard/dashboardTypes'
 import { getActivationAnalytics, type ActivationAnalytics } from '@/api/activationAnalytics'
+import { getTrialActivationEmailRanking, type TrialActivationEmailRanking } from '@/api/trial'
 import { activationDetailRoute } from '@/components/dashboard/activationDetail.mjs'
 
 const today = new Date()
@@ -127,6 +148,27 @@ function applyQuickRange() {
   begin.setUTCDate(begin.getUTCDate() - (quickDays.value || 30) + 1)
   dateRange.value = [begin.toISOString().slice(0, 10), end.toISOString().slice(0, 10)]
   filter.value = { ...filter.value, startDate: dateRange.value[0], endDate: dateRange.value[1] }
+}
+const expanded = ref('')
+const rankingLimit = ref<10 | 20 | 50 | 100>(20)
+const rankingRows = ref<TrialActivationEmailRanking[]>([])
+const rankingLoading = ref(false)
+const rankingError = ref(false)
+let rankingRequest = 0
+async function loadRanking() {
+  if (!expanded.value) return
+  const current = ++rankingRequest
+  rankingLoading.value = true
+  rankingError.value = false
+  try {
+    const res = await getTrialActivationEmailRanking(rankingLimit.value)
+    if (res.code !== 0) throw new Error(res.msg)
+    if (current === rankingRequest) rankingRows.value = res.data || []
+  } catch {
+    if (current === rankingRequest) rankingError.value = true
+  } finally {
+    if (current === rankingRequest) rankingLoading.value = false
+  }
 }
 const limit = ref(20)
 const activationPage = ref(1)

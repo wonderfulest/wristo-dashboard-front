@@ -76,28 +76,6 @@
       </ListSearchPanel>
     </el-card>
 
-    <el-card class="ranking-card" style="margin-top: 16px;">
-      <template #header>
-        <div class="card-header">
-          <div>
-            <span>激活账号排行</span>
-            <div class="card-description">统计已购买、Bundle 购买或订阅状态下，每个邮箱激活的不同应用数量</div>
-          </div>
-          <el-select v-model="rankingLimit" style="width: 120px" @change="fetchRanking">
-            <el-option v-for="limit in rankingLimitOptions" :key="limit" :label="`Top ${limit}`" :value="limit" />
-          </el-select>
-        </div>
-      </template>
-      <el-table :data="rankingRows" v-loading="rankingLoading" style="width: 100%">
-        <el-table-column label="排名" width="90" align="center">
-          <template #default="{ $index }">{{ $index + 1 }}</template>
-        </el-table-column>
-        <el-table-column prop="email" label="邮箱账号" min-width="260" />
-        <el-table-column prop="activatedAppCount" label="激活应用数量" min-width="160" align="right" />
-      </el-table>
-      <div v-if="!rankingLoading && rankingRows.length === 0" class="empty">暂无成功激活记录</div>
-    </el-card>
-
     <el-card class="ops-card" style="margin-top: 16px;">
       <template #header>
         <div class="card-header">
@@ -167,9 +145,11 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="试用状态" width="140">
+        <el-table-column prop="status" label="试用状态" width="180">
           <template #default="{ row }">
-            {{ getStatusText(row.status) }}
+            <el-tag size="small" type="info" :style="statusStyles[row.status]">
+              {{ getStatusText(row.status) }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="180">
@@ -206,7 +186,11 @@
                   </div>
                   <div class="mobile-field">
                     <div class="mobile-field-label">状态</div>
-                    <div class="mobile-field-value">{{ getStatusText(row.status) }}</div>
+                    <div class="mobile-field-value">
+                      <el-tag size="small" type="info" :style="statusStyles[row.status]">
+                        {{ getStatusText(row.status) }}
+                      </el-tag>
+                    </div>
                   </div>
                   <div class="mobile-field">
                     <div class="mobile-field-label">平台</div>
@@ -254,12 +238,10 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getTrialPage,
-  getTrialActivationEmailRanking,
   backupTrialMonth,
   cleanupOldTrials,
   type TrialPageQueryDTO,
-  type Trial,
-  type TrialActivationEmailRanking
+  type Trial
 } from '@/api/trial'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
 import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
@@ -267,11 +249,6 @@ import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
 const loading = ref(false)
 const total = ref(0)
 const rows = ref<Trial[]>([])
-const rankingLimitOptions = [10, 20, 50, 100] as const
-const rankingLimit = ref<(typeof rankingLimitOptions)[number]>(20)
-const rankingRows = ref<TrialActivationEmailRanking[]>([])
-const rankingLoading = ref(false)
-
 const backupMonth = ref('')
 const backupLoading = ref(false)
 const cleanupLoading = ref(false)
@@ -318,18 +295,6 @@ const fetchData = async () => {
   }
 }
 
-const fetchRanking = async () => {
-  rankingLoading.value = true
-  try {
-    const res = await getTrialActivationEmailRanking(rankingLimit.value)
-    rankingRows.value = res.data || []
-  } catch (e: any) {
-    ElMessage.error(e?.msg || e?.message || '获取激活账号排行失败')
-  } finally {
-    rankingLoading.value = false
-  }
-}
-
 const handleSearch = () => {
   query.pageNum = 1
   fetchData()
@@ -361,6 +326,23 @@ const handleSizeChange = (size: number) => {
   query.pageSize = size
   query.pageNum = 1
   fetchData()
+}
+
+const tagStyle = (color: string, backgroundColor: string) => ({
+  color,
+  backgroundColor,
+  borderColor: 'transparent'
+})
+
+const statusStyles: Record<number, ReturnType<typeof tagStyle>> = {
+  1: tagStyle('#475569', '#f1f5f9'),
+  2: tagStyle('#0369a1', '#e0f2fe'),
+  3: tagStyle('#4338ca', '#e0e7ff'),
+  10: tagStyle('#92400e', '#fef3c7'),
+  40: tagStyle('#166534', '#dcfce7'),
+  50: tagStyle('#0f766e', '#ccfbf1'),
+  60: tagStyle('#7e22ce', '#f3e8ff'),
+  [-1]: tagStyle('#b91c1c', '#fee2e2')
 }
 
 const getStatusText = (status: number) => {
@@ -452,7 +434,6 @@ const handleCleanupOld = async () => {
 
 onMounted(() => {
   fetchData()
-  fetchRanking()
 })
 </script>
 
@@ -470,16 +451,8 @@ onMounted(() => {
 
 .search-card,
 .result-card,
-.ops-card,
-.ranking-card {
+.ops-card {
   margin-bottom: 16px;
-}
-
-.card-description {
-  margin-top: 4px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  font-weight: 400;
 }
 
 .card-header {

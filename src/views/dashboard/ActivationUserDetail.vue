@@ -24,6 +24,31 @@
         </div>
         <div class="known-dates"><span>首次已知激活：{{ activationTime(data.summary.firstActivatedAt) }}</span><span>最近已知激活：{{ activationTime(data.summary.lastActivatedAt) }}</span></div>
       </section>
+      <el-card v-if="data.bindings" shadow="never">
+        <template #header><h2>当前有效激活 · {{ data.bindings.length }} 条 <small>收回后仍保留历史统计</small></h2></template>
+        <el-table :data="data.bindings" max-height="400" empty-text="暂无有效激活">
+          <el-table-column prop="id" label="记录编号" min-width="110" />
+          <el-table-column label="应用" min-width="200"><template #default="{ row }">{{ row.appName || '未知应用' }} · #{{ row.appId }}</template></el-table-column>
+          <el-table-column prop="deviceName" label="设备型号" min-width="150" />
+          <el-table-column label="权益" width="100"><template #default="{ row }">{{ row.entitlementType === 'SINGLE' ? '单应用' : row.entitlementType === 'BUNDLE' ? '套餐' : '订阅' }}</template></el-table-column>
+          <el-table-column label="最近更新" min-width="180"><template #default="{ row }">{{ row.updatedMillis ? new Date(row.updatedMillis).toLocaleString() : '未知' }}</template></el-table-column>
+          <el-table-column v-if="data.canRelease" label="操作" width="110" fixed="right">
+            <template #default="{ row }">
+              <el-button type="danger" link :loading="releasing === row.id" :disabled="releasing !== null || !row.updatedMillis || !row.appId" @click="confirmRelease(row)">收回激活</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+      <el-card v-if="data.apps" shadow="never">
+        <template #header><h2>按应用分析 <small>全部历史，按激活次数排序</small></h2></template>
+        <el-table :data="data.apps" max-height="360" empty-text="暂无应用记录">
+          <el-table-column prop="appId" label="App ID" width="110" />
+          <el-table-column prop="appName" label="应用" min-width="180" />
+          <el-table-column prop="activationCount" label="激活次数" width="110" />
+          <el-table-column prop="deviceCount" label="设备型号数" width="120" />
+          <el-table-column label="最近已知激活" min-width="210"><template #default="{ row }">{{ activationTime(row.lastActivatedAt) }}</template></el-table-column>
+        </el-table>
+      </el-card>
       <el-alert v-if="data.summary.historicalCount" type="info" :closable="false" show-icon
         :title="`${data.summary.historicalCount} 条历史记录未保存激活时间，已单独列出；首次和最近时间仅涵盖有时间记录的激活。`" />
       <el-card shadow="never">
@@ -89,7 +114,8 @@
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { activationPlatforms, activationPlatformLabel } from '@/components/dashboard/activationPlatforms.mjs'
 import { useRoute, useRouter } from 'vue-router'
-import { getActivationDetail, type ActivationDetail } from '@/api/activationDetail'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getActivationDetail, releaseActivation, type ActivationBinding, type ActivationDetail } from '@/api/activationDetail'
 import { activationDetailRoute, activationTime, activationSourceLabel, activationLocation, activationAssetUrl } from '@/components/dashboard/activationDetail.mjs'
 
 const route = useRoute()
@@ -104,7 +130,30 @@ const pageSize = ref(20)
 const data = ref<ActivationDetail | null>(null)
 const loading = ref(false)
 const error = ref('')
+const releasing = ref<number | null>(null)
 let requestId = 0
+async function confirmRelease(row: ActivationBinding) {
+  const account = data.value
+  if (!account?.canRelease || releasing.value !== null) return
+  releasing.value = row.id
+  try {
+    const confirmed = await ElMessageBox.confirm(
+      `确认收回 ${account.email} 在 ${row.deviceName} 上的「${row.appName || '未知应用'}」(App ID ${row.appId}) 激活记录 #${row.id}？仅解除这条绑定，保留购买权益和其他激活。`,
+      '收回单次激活', { type: 'warning', confirmButtonText: '确认收回', cancelButtonText: '取消' }
+    ).catch(() => false)
+    if (!confirmed || data.value !== account) return
+    try {
+      const res = await releaseActivation(account.email, row)
+      if (res.code !== 0 || !res.data) throw new Error(res.msg || '收回失败')
+      ElMessage.success('已收回激活 #' + row.id)
+    } catch (cause: any) {
+      ElMessage.error(cause?.msg || cause?.message || '收回结果未知，请核对当前有效激活')
+    }
+    if (activeEmail.value === account.email) await fetchData()
+  } finally {
+    releasing.value = null
+  }
+}
 async function searchEmail() {
   const email = emailInput.value.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error.value = '请输入有效的邮箱地址'; return }

@@ -57,14 +57,17 @@ export interface GamePayment {
   orders: number
   usdEarnings: number
 }
-const paymentPath = '/admin/games/wpays'
 type Payments = Promise<ApiResponse<GamePayment[]>>
-export const loadGamePayments = (): Payments => api.get(paymentPath)
-export const createGameProducts = (owner: number): Payments =>
-  api.post(paymentPath + '/provision', null, { params: { owner } })
-export const createGameProduct = (owner: number, key: string): Payments => {
-  if (!/^[a-z0-9-]+$/.test(key)) throw new Error('Invalid game key')
-  return api.post(paymentPath + '/provision/' + key, null, { params: { owner } })
+export function paymentApi(catalog: 'games' | 'utilities') {
+  const paymentPath = '/admin/' + catalog + '/wpays'
+  const loadGamePayments = (): Payments => api.get(paymentPath)
+  const createGameProducts = (owner: number): Payments =>
+    api.post(paymentPath + '/provision', null, { params: { owner } })
+  const createGameProduct = (owner: number, key: string): Payments => {
+    if (!/^[a-z0-9-]+$/.test(key)) throw new Error('Invalid game key')
+    return api.post(paymentPath + '/provision/' + key, null, { params: { owner } })
+  }
+  const updateGamePayments = (keys: string[], price: number, timed: boolean, limit: number): Payments =>
+    api.put(paymentPath, { keys, price, timed, limit })
+  return { loadGamePayments, createGameProduct, createGameProducts, updateGamePayments }
 }
-export const updateGamePayments = (keys: string[], price: number, timed: boolean, limit: number): Payments =>
-  api.put(paymentPath, { keys, price, timed, limit })

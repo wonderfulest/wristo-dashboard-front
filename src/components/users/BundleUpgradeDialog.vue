@@ -42,13 +42,21 @@
             <div class="line"><span>原价 {{ usd(bundle.price) }} − {{ usd(quote.discount) }}</span><strong>升级价 {{ usd(quote.total) }}</strong></div>
             <p>{{ quote.subject }}</p>
             <iframe sandbox="" :srcdoc="quote.html" title="邮件预览" />
+            <div class="line">
+              <label for="upgrade-test-email">测试邮箱</label>
+              <el-input id="upgrade-test-email" v-model="testEmail" type="email" autocomplete="off"
+                placeholder="请输入测试收件邮箱" clearable maxlength="254" style="flex:1;min-width:180px"
+                @keydown.enter.prevent="submit(true)" />
+              <el-button :loading="testing" :disabled="busy || !testEmail.trim()" @click="submit(true)">发送测试邮件</el-button>
+            </div>
+            <span class="test-note">测试邮件仅发至填写的邮箱，不创建真实优惠。</span>
           </div>
         </el-form>
       </template>
     </div>
     <template #footer>
       <el-button :disabled="busy" @click="visible=false">关闭</el-button>
-      <el-button v-if="bundle" type="primary" :loading="busy" @click="submit">{{ quote ? '确认发送邮件' : '计算并预览邮件' }}</el-button>
+      <el-button v-if="bundle" type="primary" :loading="busy && !testing" :disabled="busy" @click="submit(false)">{{ quote ? '确认发送邮件' : '计算并预览邮件' }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -75,6 +83,7 @@ function resetMode(){
 watch([form,percent,flat],()=>{quote.value=undefined},{flush:'sync'})
 async function open(id:number){
   if(busy.value) return
+  testEmail.value=''
   data.value=undefined
   quote.value=undefined
   visible.value=busy.value=true
@@ -87,20 +96,30 @@ async function open(id:number){
     resetMode()
   } catch { visible.value=false } finally { busy.value=false }
 }
-async function submit(){
-  if(busy.value) return
+const testing=ref(false), testEmail=ref('')
+async function submit(test:boolean){
+  if(busy.value || (test && !quote.value)) return
+  const toEmail=testEmail.value.trim()
+  if(test && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(toEmail)) {
+    ElMessage.warning('请填写一个有效的测试邮箱')
+    return
+  }
+  testing.value=test
   busy.value=true
   const value=form.mode==='percent'?percent.value:form.mode==='flat'?Math.round(flat.value*100):0
   const body={...form,value,fingerprint:quote.value?.fingerprint}
   try {
-    if(!quote.value){
+    if(test){
+      const res=await instance.post<unknown,{data:string}>(path+'test-send',{input:body,toEmail})
+      ElMessage.success('测试邮件已提交发送至 '+res.data)
+    } else if(!quote.value){
       quote.value=(await instance.post<unknown,{data:Quote}>(path+'preview',body)).data
     } else {
       await instance.post(path+'send',body)
       ElMessage.success('升级优惠邮件已提交发送')
       visible.value=false
     }
-  } catch { quote.value=undefined } finally { busy.value=false }
+  } catch { if(!test) quote.value=undefined } finally { testing.value=false; busy.value=false }
 }
 defineExpose({open})
 </script>
@@ -110,5 +129,6 @@ defineExpose({open})
 .items,.preview {background:var(--el-fill-color-light);border-radius:10px;padding:8px 16px;max-height:155px;overflow:auto}
 .preview {margin-top:18px;max-height:none}
 .preview strong {font-size:18px;color:var(--el-color-primary)}
+.test-note {font-size:12px;color:var(--el-text-color-secondary)}
 iframe {border:0;background:white;width:100%;height:340px}
 </style>

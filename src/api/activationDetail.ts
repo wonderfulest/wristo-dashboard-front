@@ -35,7 +35,18 @@ export interface ActivationTimelineItem {
   locationCapturedAt: string | null
   purchaseCountryCode: string | null
 }
+export interface ActivationBinding {
+  id: number
+  appId: number
+  appName: string | null
+  deviceName: string
+  entitlementType: 'SINGLE' | 'BUNDLE' | 'SUBSCRIPTION'
+  updatedMillis: number | null
+}
 export interface ActivationDetail {
+  bindings: ActivationBinding[]
+  canRelease: boolean
+  apps: Array<{ appId: number; appName: string | null; activationCount: number; deviceCount: number; lastActivatedAt: string | null }>
   email: string
   timezone: string
   summary: {
@@ -60,3 +71,8 @@ export interface ActivationDetailQuery {
 }
 export const getActivationDetail = (params: ActivationDetailQuery): Promise<ApiResponse<ActivationDetail>> =>
   request.get('/admin/analytics/activations/user', { params })
+
+export const releaseActivation = (email: string, row: ActivationBinding): Promise<ApiResponse<boolean>> =>
+  request.post(`/admin/analytics/activations/user/${row.id}/release`, {
+    email, appId: row.appId, updatedMillis: row.updatedMillis
+  })
