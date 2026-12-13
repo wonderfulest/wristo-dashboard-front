@@ -36,7 +36,7 @@ export interface GameOverview { timezone: string; from: string; to: string; game
 export interface GameReport { timezone: string; from: string; to: string; summary: GameMetrics; daily: GameDaily[] }
 export interface GameBoard {
   gameKey: string; mode: string; metric: string; participants: number
-  entries: { rank: number; player: string; score: number }[]
+  entries: { rank: number; player: string; score: number; elapsedMs?: number }[]
 }
 export interface GameRun { runId: string; player: string; mode: string; startedAt: number | null; completedAt: number | null; score: number | null }
 export interface GameRuns { total: number; page: number; size: number; items: GameRun[] }

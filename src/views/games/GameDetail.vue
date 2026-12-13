@@ -5,11 +5,11 @@ import { getGameConfigs, getGameReport, getGameBoard, getGameRuns, type GameConf
 import DashboardFilterBar from '@/components/dashboard/DashboardFilterBar.vue'
 import GameMetricsCards from './GameMetrics.vue'
 import GameTrend from './GameTrend.vue'
-import { recentRange, shanghaiDate, leaderboardMode, formatGameScore } from './gameAnalytics.mjs'
+import { recentRange, leaderboardMode, formatGameScore } from './gameAnalytics.mjs'
 const route = useRoute()
 const key = computed(() => String(route.params.gameKey))
 const game = ref<GameConfig | null>(null), report = ref<GameReport | null>(null), board = ref<GameBoard | null>(null), runs = ref<GameRuns | null>(null)
-const range = ref<[string, string]>(recentRange()), boardDate = ref(shanghaiDate()), mode = ref('classic'), page = ref(1)
+const range = ref<[string, string]>(recentRange()), mode = ref('classic'), page = ref(1)
 const loading = ref(false), boardLoading = ref(false), runsLoading = ref(false)
 const error = ref(''), boardError = ref(''), runsError = ref('')
 let reportRequest = 0, boardRequest = 0, runsRequest = 0, configRequest = 0
@@ -26,7 +26,7 @@ async function loadBoard() {
   const id = ++boardRequest
   if (!game.value || game.value.modes.length === 0) { boardLoading.value = false; boardError.value = ''; board.value = null; return }
   boardLoading.value = true; boardError.value = ''; board.value = null
-  try { const result = await getGameBoard(key.value, leaderboardMode(key.value, mode.value, boardDate.value)); if (!result.data) throw new Error("Missing response data"); if (id === boardRequest) board.value = result.data }
+  try { const result = await getGameBoard(key.value, leaderboardMode(key.value, mode.value)); if (!result.data) throw new Error("Missing response data"); if (id === boardRequest) board.value = result.data }
   catch { if (id === boardRequest) boardError.value = '排行榜加载失败，请重试。' }
   finally { if (id === boardRequest) boardLoading.value = false }
 }
@@ -46,7 +46,6 @@ async function initialize() {
   game.value = null; report.value = null; board.value = null; runs.value = null
   error.value = ''; boardError.value = ''; runsError.value = ''; page.value = 1
   mode.value = key.value === 'echo-orbit' ? 'touch' : 'classic'
-  boardDate.value = shanghaiDate()
   const currentKey = key.value
   loadReport(); loadRuns()
   try {
@@ -98,16 +97,16 @@ watch(key, initialize, { immediate: true })
     </el-card>
     <el-alert v-if="key === 'step-land'" type="info" :closable="false" title="步落使用社区地块竞赛与有效步数结算，暂无通用对局排行榜；以上通用事件统计尚未接入步落，不代表社区真实活跃人数。" />
     <el-alert v-else-if="game?.modes.length === 0" type="info" :closable="false" title="此游戏为离线玩法，尚未接入活动上传与联网排行榜；上方零值不代表真实游玩人数。" />
-    <el-card v-else-if="game" shadow="never"><template #header><div class="filters"><h2>排行榜</h2>
+    <el-card v-else-if="game" shadow="never"><template #header><div class="filters"><h2>总榜</h2>
       <el-select v-if="key === 'echo-orbit'" v-model="mode" aria-label="排行榜模式" style="width:140px" @change="loadBoard"><el-option label="触屏" value="touch"/><el-option label="按键" value="buttons"/></el-select>
-      <el-date-picker v-if="key === 'daily-lights'" v-model="boardDate" type="date" value-format="YYYY-MM-DD" :clearable="false" aria-label="挑战日期" @change="loadBoard" />
       <el-button :loading="boardLoading" @click="loadBoard">刷新排行榜</el-button></div></template>
-      <p class="muted">{{ key === 'daily-lights' ? '按所选谜题日期独立排名，保留手表端谜题日期。' : '当前模式的历史最佳成绩榜，不受上方统计日期范围影响。' }} 展示前 50 位，同分并列；{{ board?.metric === 'errorMs' ? '误差越小越好' : '成绩越高越好' }}。{{ board ? `共 ${board.participants.toLocaleString()} 位参榜玩家。` : '' }}</p>
+      <p v-if="key === 'pocket-billiards'" class="muted">仅统计清台成绩，按杆数、用时升序排列。共 {{ board?.participants ?? 0 }} 位参榜玩家。</p>
+      <p v-else class="muted">当前模式的历史最佳成绩榜，不受上方统计日期范围影响。 展示前 50 位，同分并列；{{ board?.metric === 'errorMs' ? '误差越小越好' : '成绩越高越好' }}。{{ board ? `共 ${board.participants.toLocaleString()} 位参榜玩家。` : '' }}</p>
       <el-alert v-if="boardError" :title="boardError" type="error" :closable="false" />
       <el-table v-loading="boardLoading" :data="board?.entries || []" empty-text="该模式暂无成绩" stripe>
         <el-table-column prop="rank" label="名次" width="100"/>
         <el-table-column prop="player" label="玩家" min-width="190"/>
-        <el-table-column label="最佳成绩" min-width="150"><template #default="{ row }">{{ formatGameScore(row.score, board?.metric || '') }}</template></el-table-column>
+        <el-table-column label="最佳成绩" min-width="150"><template #default="{ row }">{{ formatGameScore(row.score, board?.metric || '', row.elapsedMs) }}</template></el-table-column>
       </el-table>
     </el-card>
   </section>

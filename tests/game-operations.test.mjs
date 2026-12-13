@@ -7,9 +7,9 @@ test('Shanghai dates and recent range are independent of browser timezone', () =
   assert.equal(shanghaiDate(now), '2026-10-07')
   assert.deepEqual(recentRange(7, now), ['2026-10-01', '2026-10-07'])
 })
-test('daily and echo leaderboards keep their separate modes', () => {
-  assert.equal(leaderboardMode('daily-lights', 'classic', '2026-10-07'), 'daily20261007')
-  assert.equal(leaderboardMode('echo-orbit', 'buttons', '2026-10-07'), 'buttons')
+test('rankings ignore periods and preserve gameplay modes', () => {
+  assert.equal(leaderboardMode('daily-lights', 'daily20261007'), 'classic')
+  assert.equal(leaderboardMode('echo-orbit', 'buttons'), 'buttons')
 })
 test('zero and lower-is-better scores retain explicit units', () => {
   assert.equal(formatGameScore(0, 'errorMs'), '0 ms')
