@@ -35,7 +35,7 @@
       type="warning"
       :closable="false"
       show-icon
-      title="这里展示打包 worker 失败后写入 wf:pack:dead 的任务。重新提交会从死信队列移除，并加入正常打包任务队列。删除仅移除死信队列项，保留打包历史记录。"
+      title="重新提交后，任务会从失败队列移回打包队列。删除任务会保留打包历史记录。"
     />
 
     <div class="table-actions" v-if="selectedDeadQueue.length > 0">
@@ -43,7 +43,7 @@
     </div>
 
     <el-table
-      :data="deadQueue"
+      :data="deadQueue.slice((currentPage - 1) * pageSize, currentPage * pageSize)"
       style="width: 100%"
       v-loading="loading"
       @selection-change="handleSelectionChange"
@@ -68,7 +68,7 @@
 
       <el-table-column type="selection" width="48" />
       <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column label="进入死信时间" width="180">
+      <el-table-column label="失败时间" width="180">
         <template #default="{ row }">
           {{ formatNullableDateTime(row.deadLetterAt) }}
         </template>
@@ -121,8 +121,15 @@
         </template>
       </el-table-column>
     </el-table>
+    <el-pagination
+      v-if="deadQueue.length > pageSize"
+      v-model:current-page="currentPage"
+      :page-size="pageSize"
+      :total="deadQueue.length"
+      layout="total, prev, pager, next"
+    />
 
-    <el-dialog v-model="requeueDialogVisible" title="重新提交死信任务" width="420px">
+    <el-dialog v-model="requeueDialogVisible" title="重新提交失败任务" width="420px">
       <div v-if="requeueTargetRows.length > 0">
         <div class="dialog-tip">
           <template v-if="requeueTargetRows.length === 1">
@@ -130,7 +137,7 @@
             <span v-if="requeueTargetRows[0].product?.name">，产品：<b>{{ requeueTargetRows[0].product.name }}</b></span>
           </template>
           <template v-else>
-            将重新提交 <b>{{ requeueTargetRows.length }}</b> 条死信任务。
+            将重新提交 <b>{{ requeueTargetRows.length }}</b> 条失败任务。
           </template>
         </div>
         <el-form label-position="top">
@@ -172,6 +179,8 @@ import StatusTag from '@/components/StatusTag.vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
 
 const loading = ref(false)
+const currentPage = ref(1)
+const pageSize = 25
 const deadQueue = ref<ProductPackagingLogVO[]>([])
 const selectedDeadQueue = ref<ProductPackagingLogVO[]>([])
 const deleting = ref(false)
@@ -191,13 +200,14 @@ const fetchDeadQueue = async () => {
     const res = await getProductPackagingDeadQueue()
     if (res.code === 0) {
       deadQueue.value = res.data || []
+      currentPage.value = Math.min(currentPage.value, Math.ceil(deadQueue.value.length / pageSize) || 1)
       selectedDeadQueue.value = []
     } else {
-      ElMessage.error(res.msg || '获取死信队列失败')
+      ElMessage.error(res.msg || '无法加载失败队列')
     }
   } catch (error) {
-    console.error('获取死信队列失败:', error)
-    ElMessage.error('获取死信队列失败')
+    console.error('无法加载失败队列:', error)
+    ElMessage.error('无法加载失败队列')
   } finally {
     loading.value = false
   }
@@ -208,7 +218,7 @@ const clearAll = async () => {
   deleting.value = true
   try {
     try {
-      await ElMessageBox.confirm('将清空全部死信队列项，保留打包历史记录，不影响正常打包任务队列。', '一键清空', {
+      await ElMessageBox.confirm('将清空全部失败队列项，保留打包历史记录，不影响正常打包任务队列。', '一键清空', {
         type: 'warning', confirmButtonText: '确认清空', cancelButtonText: '取消'
       })
     } catch {
@@ -242,8 +252,8 @@ const deleteDeadTasks = async (rows: ProductPackagingLogVO[]) => {
       : `选中的 ${targets.length} 条作业`
     try {
       await ElMessageBox.confirm(
-        `确认从死信队列删除${description}？仅移除死信队列项，保留打包历史记录。`,
-        '删除死信任务',
+        `确认从失败队列删除${description}？仅移除失败队列项，保留打包历史记录。`,
+        '删除失败任务',
         { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
       )
     } catch {
@@ -263,7 +273,7 @@ const deleteDeadTasks = async (rows: ProductPackagingLogVO[]) => {
     }
 
     if (failedCount === 0) {
-      ElMessage.success(`已删除 ${successCount} 条死信任务`)
+      ElMessage.success(`已删除 ${successCount} 条失败任务`)
     } else if (successCount > 0) {
       ElMessage.warning(`已删除 ${successCount} 条，${failedCount} 条失败，请重试`)
     } else {
@@ -283,7 +293,7 @@ const openRequeueDialog = (row: ProductPackagingLogVO) => {
 
 const openBatchRequeueDialog = () => {
   if (selectedDeadQueue.value.length === 0) {
-    ElMessage.warning('请先选择要重新提交的死信任务')
+    ElMessage.warning('请先选择要重新提交的失败任务')
     return
   }
   requeueTargetRows.value = [...selectedDeadQueue.value]
@@ -293,7 +303,7 @@ const openBatchRequeueDialog = () => {
 
 const openRequeueAllDialog = () => {
   if (deadQueue.value.length === 0) {
-    ElMessage.warning('当前没有可重新提交的死信任务')
+    ElMessage.warning('当前没有可重新提交的失败任务')
     return
   }
   requeueTargetRows.value = [...deadQueue.value]
@@ -329,7 +339,7 @@ const submitRequeue = async () => {
     }
 
     if (successCount > 0 && failedCount === 0) {
-      ElMessage.success(`已重新提交 ${successCount} 条死信任务到打包队列`)
+      ElMessage.success(`已重新提交 ${successCount} 条失败任务到打包队列`)
       requeueDialogVisible.value = false
       fetchDeadQueue()
     } else if (successCount > 0) {

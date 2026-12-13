@@ -13,7 +13,7 @@
     <div class="queue-summary">
       <div><span>等待领取</span><strong>{{ loaded ? queue.length : '—' }}</strong></div>
       <div><span>执行中</span><strong>{{ loaded ? runningTasks.length : '—' }}</strong></div>
-      <router-link to="/packaging/packaging-dead-queue"><span>死信任务</span><strong>{{ loaded ? deadCount : '—' }}</strong></router-link>
+      <router-link to="/packaging/packaging-dead-queue"><span>失败队列</span><strong>{{ loaded ? deadCount : '—' }}</strong></router-link>
     </div>
     <div class="queue-toolbar">
       <el-switch :model-value="!queuePaused" :loading="pausingQueue"

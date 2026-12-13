@@ -87,7 +87,7 @@ export const getProductPackagingQueue = (
   })
 }
 
-// 获取打包任务死信队列列表
+// 获取打包任务失败队列列表
 export const getProductPackagingDeadQueue = (
   populate: string = 'product,user'
 ): Promise<ApiResponse<ProductPackagingLogVO[]>> => {
@@ -96,14 +96,14 @@ export const getProductPackagingDeadQueue = (
   })
 }
 
-// 仅移除死信队列项，保留打包历史记录
+// 仅移除失败队列项，保留打包历史记录
 export const removeProductPackagingDeadQueueItem = (
   id: number
 ): Promise<ApiResponse<void>> => {
   return instance.delete(`/admin/product-packaging-logs/queue/dead/${id}`)
 }
 
-// 将死信队列中的任务重新提交到正常打包队列
+// 将失败队列中的任务重新提交到正常打包队列
 export const requeueProductPackagingDeadQueueItem = (
   id: number,
   priority: number
@@ -263,7 +263,7 @@ export const clearFinishedProductPackagingLogs = (): Promise<ApiResponse<number>
   return instance.delete('/admin/product-packaging-logs/finished')
 }
 
-// 清空死信队列，保留历史记录
+// 清空失败队列，保留历史记录
 export const clearProductPackagingDeadQueue = (): Promise<ApiResponse<number>> => {
   return instance.delete('/admin/product-packaging-logs/queue/dead')
 }

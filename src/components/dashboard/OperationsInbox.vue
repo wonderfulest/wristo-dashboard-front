@@ -23,7 +23,7 @@ const loading = ref(false)
 const state = reactive({ queue: 0, dead: 0, tickets: 0, errors: {} as Record<string, string> })
 const definitions = [
   { key: 'queue', label: '打包队列', note: '查看等待与执行任务', path: '/packaging/packaging-queue', danger: false },
-  { key: 'dead', label: '死信任务', note: '需要检查或重新提交', path: '/packaging/packaging-dead-queue', danger: true },
+  { key: 'dead', label: '失败队列', note: '需要检查或重新提交', path: '/packaging/packaging-dead-queue', danger: true },
   { key: 'tickets', label: '待处理工单', note: 'Open 与 Resolved 工单', path: '/tickets', danger: true },
 ] as const
 const items = computed(() => definitions.map(item => ({ ...item, value: state[item.key], error: state.errors[item.key] })))

@@ -425,7 +425,7 @@ export const topMenus: TopMenuGroup[] = [
           },
           {
             key: 'packaging-dead-queue',
-            title: '死信队列',
+            title: '失败队列',
             icon: 'Warning',
             path: '/packaging/packaging-dead-queue',
           },
