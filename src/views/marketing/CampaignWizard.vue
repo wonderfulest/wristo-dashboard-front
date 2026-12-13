@@ -31,6 +31,12 @@
     >
       <section v-if="step === 0" class="narrow">
         <h2>这封邮件的目标是什么？</h2>
+        <el-form-item label="活动类型" required>
+          <el-radio-group :model-value="campaignType(form.variables)" @change="selectType">
+            <el-radio-button v-for="(label,key) in campaignTypes" :key="key" :value="key">{{ label }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <p v-if="campaignType(form.variables) === 'CREATOR_INVITATION'">仅限外部联系人单次邀约。批准仅对当前版本和名单生效，退订、拒联和频控仍有效。</p>
         <el-form-item label="活动名称" required
           ><el-input
             v-model="form.name"
@@ -75,6 +81,7 @@
       </section>
       <section v-if="step === 2" class="narrow">
         <h2>选择收件人</h2>
+        <p v-if="isInvitation">保存草稿后可查看名单。请在确认启动页批准本次邀约，批准不会发送邮件。</p>
         <el-button @click="segmentEditorVisible = true">新建客群</el-button>
         <el-form-item label="目标分群" required
           ><el-select
@@ -127,8 +134,8 @@
           ><el-radio-group v-model="form.mode" @change="form.dayOfPeriod = 1"
             ><el-radio-button value="IMMEDIATE">立即</el-radio-button
             ><el-radio-button value="ONCE">定时一次</el-radio-button
-            ><el-radio-button value="WEEKLY">每周</el-radio-button
-            ><el-radio-button value="MONTHLY"
+            ><el-radio-button v-if="!isInvitation" value="WEEKLY">每周</el-radio-button
+            ><el-radio-button v-if="!isInvitation" value="MONTHLY"
               >每月</el-radio-button
             ></el-radio-group
           ></el-form-item
@@ -187,6 +194,8 @@
       </section>
       <section v-if="step === 4">
         <h2>确认并启动</h2>
+        <p v-if="isInvitation && roster?.approved">本版本邀约名单已批准，共 {{ roster.count }} 人。实际投递以检查结果为准。</p>
+        <el-button v-if="isInvitation && !roster?.approved" :loading="busy" :disabled="checking" @click="approveRoster">批准本次邀约名单</el-button>
         <el-button :loading="checking" @click="check">重新检查</el-button
         ><el-alert
           v-if="!confirmation"
@@ -305,6 +314,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   hydrateWorkflowPayload,
   workflowAudience,
+  invitationRoster,
+  approveInvitation,
+  invitationPreflight,
+  type InvitationRoster,
   newWorkflowPayload,
   saveWorkflow,
   getWorkflow,
@@ -321,10 +334,18 @@ import {
   type SegmentCreateDTO,
   type SegmentVO,
 } from '@/api/segment'
-import { validateMail, scheduledInstant } from '@/utils/marketingWorkflow'
+import { campaignTypes, campaignType, changeCampaignType, type CampaignType, validateMail, scheduledInstant } from '@/utils/marketingWorkflow'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import SegmentEditorDialog from './components/SegmentEditorDialog.vue'
 import WorkflowMailPreview from './components/WorkflowMailPreview.vue'
+function selectType(type: CampaignType) {
+  try {
+    form.variables = changeCampaignType(form.variables, type)
+    if (type === 'CREATOR_INVITATION' && ['WEEKLY','MONTHLY'].includes(form.mode)) form.mode = 'IMMEDIATE'
+  } catch {
+    ElMessage.error('请先在邮件编辑页修正邮件变量')
+  }
+}
 const route = useRoute(),
   router = useRouter(),
   form = reactive(newWorkflowPayload()),
@@ -372,6 +393,8 @@ async function saveInlineSegment(payload: { create?: SegmentCreateDTO }) {
 const audience = ref<WorkflowPreflight['audience']>(),
   audienceLoading = ref(false),
   audienceError = ref('')
+const isInvitation = computed(() => campaignType(form.variables) === 'CREATOR_INVITATION')
+const roster = ref<InvitationRoster>()
 let audienceVersion = 0
 async function loadAudience() {
   const version = ++audienceVersion
@@ -383,7 +406,11 @@ async function loadAudience() {
   }
   audienceLoading.value = true
   try {
-    const result = unwrap(await workflowAudience(form.segmentId))
+    if (isInvitation.value && (!id.value || !revision.value || dirty.value))
+      throw new Error('请先保存当前版本再查看邀约名单')
+    const result = isInvitation.value
+      ? unwrap(await invitationRoster(id.value!, revision.value!)).audience
+      : unwrap(await workflowAudience(form.segmentId))
     if (version === audienceVersion) audience.value = result
   } catch (e) {
     if (version === audienceVersion) audienceError.value = failure(e)
@@ -391,7 +418,7 @@ async function loadAudience() {
     if (version === audienceVersion) audienceLoading.value = false
   }
 }
-watch(() => form.segmentId, loadAudience)
+
 const confirmation = ref<WorkflowPreflight>(),
   accepted = ref(false),
   savedSnapshot = ref(JSON.stringify(form))
@@ -399,6 +426,29 @@ let checkedSnapshot = '',
   checkVersion = 0,
   leaving = false
 const dirty = computed(() => JSON.stringify(form) !== savedSnapshot.value)
+watch([() => form.segmentId, isInvitation, dirty, revision], loadAudience)
+async function approveRoster() {
+  if (!isInvitation.value || busy.value || checking.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if ((dirty.value || !id.value) && !(await save())) return
+    const workflowId = id.value!, version = revision.value!
+    const current = unwrap(await invitationRoster(workflowId, version))
+    if (!current.approved) {
+      if (!current.count) throw new Error('名单为空')
+      await ElMessageBox.confirm(
+        `批准「${form.name}」第 ${version} 版的 ${current.count} 人名单？仅用于本次邀约，不会修改营销许可或立即发送。`,
+        '批准单次邀约', { confirmButtonText: '批准本次邀约', cancelButtonText: '取消' })
+      roster.value = unwrap(await approveInvitation(workflowId, version, current.fingerprint))
+    }
+    await check()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') error.value = failure(e)
+  } finally {
+    busy.value = false
+  }
+}
 const steps = ['基本信息', '邮件内容', '目标受众', '发送安排', '确认启动'],
   weekdays = [
     '星期一',
@@ -435,6 +485,7 @@ const scheduleSummary = computed(() =>
 watch(
   () => JSON.stringify(form),
   () => {
+    roster.value = undefined
     confirmation.value = undefined
     accepted.value = false
     checkedSnapshot = ''
@@ -468,6 +519,8 @@ async function save(): Promise<boolean> {
     )
     id.value = result.id
     revision.value = result.revision
+    confirmation.value = undefined
+    roster.value = undefined
     savedSnapshot.value = snapshot
     if (route.params.id !== String(result.id)) {
       leaving = true
@@ -515,7 +568,17 @@ async function check() {
   accepted.value = false
   error.value = ''
   try {
-    const result = unwrap(await preflightWorkflow(JSON.parse(snapshot)))
+    if (isInvitation.value) {
+      roster.value = undefined
+      if (dirty.value || !id.value || !revision.value) throw new Error('批准名单时将保存当前邀约版本')
+      const current = unwrap(await invitationRoster(id.value, revision.value))
+      if (version !== checkVersion) return
+      roster.value = current
+      if (!current.approved) throw new Error('请先批准本次邀约名单')
+    }
+    const result = isInvitation.value
+      ? unwrap(await invitationPreflight(id.value!, revision.value!))
+      : unwrap(await preflightWorkflow(JSON.parse(snapshot)))
     if (version === checkVersion && snapshot === JSON.stringify(form)) {
       confirmation.value = result
       checkedSnapshot = snapshot

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   latestRequest,
+  campaignType, changeCampaignType,
   validateMail,
   scheduledInstant,
 } from '../src/utils/marketingWorkflow.ts'
@@ -47,4 +48,13 @@ test('campaign editor and preview use activity content without template selectio
   const preview = await read('../src/views/marketing/components/WorkflowMailPreview.vue')
   assert.doesNotMatch(preview, /payload\.templateId|renderDraftPreview/)
   assert.match(preview, /previewWorkflow\(payload\)/)
+})
+test('creator invitations preserve mail variables and legacy campaigns default to marketing', () => {
+  assert.equal(campaignType('{}'), 'MARKETING')
+  const raw = changeCampaignType('{"_mailLanguage":"en"}', 'CREATOR_INVITATION')
+  assert.equal(campaignType(raw), 'CREATOR_INVITATION')
+  assert.equal(JSON.parse(raw)._mailLanguage, 'en')
+  assert.equal(campaignType(changeCampaignType(raw, 'MARKETING')), 'MARKETING')
+  assert.throws(() => changeCampaignType('broken', 'MARKETING'))
+  assert.throws(() => validateMail('a','b','{"_campaignType":"bad"}'))
 })

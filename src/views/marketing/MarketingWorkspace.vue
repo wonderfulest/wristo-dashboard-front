@@ -21,6 +21,10 @@
         aria-label="搜索活动名称"
         style="width: 240px"
       /><el-select
+        v-model="typeFilter" clearable placeholder="全部类型" style="width: 165px">
+        <el-option v-for="(label,key) in campaignTypes" :key="key" :label="label" :value="key" />
+      </el-select>
+      <el-select
         v-model="status"
         clearable
         placeholder="全部状态"
@@ -57,6 +61,7 @@
           ></template
         ></TableActionColumn
       >
+      <el-table-column label="活动类型" width="145" :formatter="typeLabel" />
       <el-table-column label="邮件活动" min-width="240"
         ><template #default="{ row }"
           ><strong>{{ row.payload.name || '未命名草稿' }}</strong>
@@ -177,6 +182,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { campaignTypes, campaignType, type CampaignType } from '@/utils/marketingWorkflow'
 import { runStatusLabels } from '@/utils/marketingLabels'
 import { getCampaign } from '@/api/promotion'
 import type { CampaignVO } from '@/types/promotion'
@@ -209,9 +215,15 @@ const labels = { DRAFT: '草稿', ACTIVE: '已启用', PAUSED: '已暂停' },
     WEEKLY: '每周发送',
     MONTHLY: '每月发送',
   }
+function typeLabel(row: Workflow) {
+  const type = campaignType(row.payload.variables)
+  return type ? campaignTypes[type] : '类型待修正'
+}
+const typeFilter = ref<CampaignType>()
 const filtered = computed(() =>
   rows.value.filter(
     (r) =>
+      (!typeFilter.value || campaignType(r.payload.variables) === typeFilter.value) &&
       (!status.value || r.status === status.value) &&
       (r.payload.name || '').includes(search.value),
   ),

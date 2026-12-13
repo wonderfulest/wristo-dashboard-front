@@ -131,3 +131,16 @@ export function hydrateWorkflowPayload(
     ]),
   ) as unknown as WorkflowPayload
 }
+
+export interface InvitationRoster {
+  fingerprint: string
+  count: number
+  approved: boolean
+  audience: WorkflowPreflight['audience']
+}
+export const invitationRoster = (id: number, revision: number): Promise<ApiResponse<InvitationRoster>> =>
+  instance.get(`${base}/${id}/invitation`, { params: { revision } })
+export const approveInvitation = (id: number, revision: number, confirmationToken: string): Promise<ApiResponse<InvitationRoster>> =>
+  instance.post(`${base}/${id}/invitation/approve`, { revision, confirmationToken })
+export const invitationPreflight = (id: number, revision: number): Promise<ApiResponse<WorkflowPreflight>> =>
+  instance.post(`${base}/${id}/invitation/preflight`, null, { params: { revision } })
