@@ -220,6 +220,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/ops/public-wrt',
+      name: 'PublicWrt',
+      component: () => import('@/views/ops/PublicWrt.vue'),
+      meta: { requiresAuth: true, creditsWorkspace: true }
+    },
+    {
       path: '/ops/watchface-rules',
       name: 'WatchfaceRules',
       component: () => import('@/views/ops/WatchfaceRules.vue'),

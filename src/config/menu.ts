@@ -889,6 +889,12 @@ export const topMenus: TopMenuGroup[] = [
         ],
       },
       {
+        key: 'public-wrt',
+        title: 'WRT 在线编译',
+        icon: 'Coin',
+        path: '/ops/public-wrt',
+      },
+      {
         key: 'watchface-rules',
         title: '表盘生成规则',
         icon: 'Coin',
