@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import ImageGalleryUpload from '@/components/common/ImageGalleryUpload.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import type { ImageVO } from '@/types/image'
-import { getGameConfigs, saveGameConfig, type GameConfig } from '@/api/games'
+import { getGameConfigs, setGameWeight, saveGameConfig, type GameConfig } from '@/api/games'
 const items = ref<GameConfig[]>([]), loading = ref(false), saving = ref(false), visible = ref(false), error = ref('')
 const form = ref<GameConfig | null>(null), formRef = ref<FormInstance>()
 const rules: FormRules = Object.fromEntries(['name', 'nameZh', 'summary', 'summaryZh', 'description', 'descriptionZh', 'instructions', 'instructionsZh'].map(k => [k, [{ required: true, message: '请填写该项', trigger: 'blur' }]]))
@@ -20,6 +20,22 @@ for (const field of ['logoUrl', 'coverUrl', 'heroUrl', 'shareUrl', 'downloadUrl'
   }, trigger: 'blur' }]
 }
 async function load() { loading.value = true; error.value = ''; try { items.value = (await getGameConfigs()).data ?? [] } catch { error.value = '游戏配置加载失败，请重试。' } finally { loading.value = false } }
+const ranks = computed(() => new Map(items.value
+  .filter(game => game.enabled && game.websiteVisible)
+  .map((game, index) => [game.key, index + 1])))
+const updating = ref('')
+async function changeWeight(row: GameConfig, weight: number | undefined) {
+  if (weight == null || weight === row.sortOrder || updating.value) return
+  updating.value = row.key
+  try {
+    await setGameWeight(row.key, weight)
+    ElMessage.success('展示权重已保存')
+    await load()
+  } catch {
+    // Restore the last saved value after a failed inline edit.
+    await load()
+  } finally { updating.value = '' }
+}
 const activeUploads = ref<Record<string, boolean>>({})
 function edit(row: GameConfig) {
   imageIds.value = {}; activeUploads.value = {}
@@ -88,11 +104,25 @@ async function downloadImage(value: string | null, kind: string) {
 onMounted(load)
 </script>
 <template>
-  <section class="games-admin"><header><div><h1>小游戏</h1><p>管理游戏 Logo、Banner、Hero 图、分享图、游戏描述、佳明 Connect IQ 商店地址与 Store 上下架。计分规则与模式由游戏协议固定。</p></div><el-button :loading="loading" @click="load">刷新</el-button></header>
+  <section class="games-admin"><header><div><h1>小游戏</h1><p>权重越大越靠前，同权重按累计玩家人数降序排列。排名仅统计公开展示的游戏，各端筛选后名次可能不同。</p></div><el-button :loading="loading" @click="load">刷新</el-button></header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <el-table v-loading="loading" :data="items">
-      <TableActionColumn><template #default="{ row }"><router-link :to="`/games/${row.key}`" style="color:#168456;margin-right:12px">运营详情</router-link><el-button link type="primary" @click="edit(row)">编辑资料</el-button></template></TableActionColumn>
-<el-table-column label="Logo" width="86"><template #default="{ row }"><el-image v-if="row.logoUrl" :src="row.logoUrl" class="logo-preview" fit="contain"><template #error><span>加载失败</span></template></el-image><span v-else>未设置</span></template></el-table-column><el-table-column prop="nameZh" label="游戏" min-width="150"/><el-table-column prop="key" label="游戏标识" min-width="200"/><el-table-column prop="garminAppId" label="Garmin 应用 ID" min-width="285"/><el-table-column prop="name" label="英文名称" min-width="180"/><el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已上架' : '已下架' }}</el-tag></template></el-table-column><el-table-column label="佳明商店地址" min-width="140"><template #default="{ row }"><el-link v-if="row.downloadUrl" :href="row.downloadUrl" target="_blank" rel="noopener noreferrer" type="primary">打开 Connect IQ ↗</el-link><span v-else>未填写</span></template></el-table-column><el-table-column label="上架素材" min-width="180"><template #default="{ row }"><el-tag :type="row.heroUrl ? 'success' : 'info'">Hero {{ row.heroUrl ? '已设置' : '未设置' }}</el-tag> <el-tag :type="row.shareUrl ? 'success' : 'info'">分享图 {{ (row.shareUrls ?? (row.shareUrl ? [row.shareUrl] : [])).length }}/5</el-tag></template></el-table-column><el-table-column prop="sortOrder" label="排序" width="80"/></el-table>
+    <el-table v-loading="loading" :data="items" row-key="key">
+      <TableActionColumn><template #default="{ row }"><router-link :to="`/games/${row.key}`" style="color:#168456;margin-right:12px">运营详情</router-link><el-button link type="primary" :disabled="!!updating" @click="edit(row)">编辑资料</el-button></template></TableActionColumn>
+      <el-table-column label="展示排名" width="100" align="center">
+        <template #default="{ row }">{{ ranks.get(row.key) ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="nameZh" label="游戏" min-width="150"/>
+      <el-table-column label="展示权重" width="155">
+        <template #default="{ row }">
+          <el-input-number :model-value="row.sortOrder" :min="0" :max="10000" :precision="0"
+            :value-on-clear="row.sortOrder" :disabled="!!updating" controls-position="right"
+            :aria-label="row.nameZh + '展示权重'" style="width:125px" @change="changeWeight(row, $event)" />
+        </template>
+      </el-table-column>
+      <el-table-column label="累计玩家" width="115" align="right">
+        <template #default="{ row }">{{ row.playerCount?.toLocaleString('zh-CN') ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="Logo" width="86"><template #default="{ row }"><el-image v-if="row.logoUrl" :src="row.logoUrl" class="logo-preview" fit="contain"><template #error><span>加载失败</span></template></el-image><span v-else>未设置</span></template></el-table-column><el-table-column prop="key" label="游戏标识" min-width="200"/><el-table-column prop="garminAppId" label="Garmin 应用 ID" min-width="285"/><el-table-column prop="name" label="英文名称" min-width="180"/><el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已上架' : '已下架' }}</el-tag></template></el-table-column><el-table-column label="佳明商店地址" min-width="140"><template #default="{ row }"><el-link v-if="row.downloadUrl" :href="row.downloadUrl" target="_blank" rel="noopener noreferrer" type="primary">打开 Connect IQ ↗</el-link><span v-else>未填写</span></template></el-table-column><el-table-column label="上架素材" min-width="180"><template #default="{ row }"><el-tag :type="row.heroUrl ? 'success' : 'info'">Hero {{ row.heroUrl ? '已设置' : '未设置' }}</el-tag> <el-tag :type="row.shareUrl ? 'success' : 'info'">分享图 {{ (row.shareUrls ?? (row.shareUrl ? [row.shareUrl] : [])).length }}/5</el-tag></template></el-table-column></el-table>
     <el-dialog v-model="visible" title="游戏资料" width="min(760px, 95vw)" :close-on-click-modal="false" destroy-on-close :show-close="!saving && !Object.values(activeUploads).some(Boolean)" :close-on-press-escape="!saving && !Object.values(activeUploads).some(Boolean)">
       <el-form v-if="form" ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-alert :title="`${form.key} · 协议 v${form.rulesVersion} · ${form.modes.join(' / ')}`" type="info" :closable="false"/>
@@ -128,7 +158,8 @@ onMounted(load)
           </ImageGalleryUpload>
         </el-form-item>
         <el-form-item label="佳明 Connect IQ 商店地址（HTTPS，未上线时留空）" prop="downloadUrl"><el-input v-model.trim="form.downloadUrl" maxlength="1000"/></el-form-item>
-        <div class="two"><el-form-item label="排序"><el-input-number v-model="form.sortOrder" :min="0" :max="10000"/></el-form-item><el-form-item label="上架"><el-switch v-model="form.enabled" active-text="公开展示并接收成绩"/></el-form-item></div>
+        <p>权重越大越靠前，权重相同时按累计玩家人数降序排列。</p>
+        <div class="two"><el-form-item label="展示权重" required><el-input-number v-model="form.sortOrder" :precision="0" :value-on-clear="0" :min="0" :max="10000"/></el-form-item><el-form-item label="上架"><el-switch v-model="form.enabled" active-text="公开展示并接收成绩"/></el-form-item></div>
       </el-form><template #footer><el-button :disabled="saving || Object.values(activeUploads).some(Boolean)" @click="visible = false">取消</el-button><el-button type="primary" :loading="saving" :disabled="Object.values(activeUploads).some(Boolean)" @click="save">保存</el-button></template>
     </el-dialog>
   </section>

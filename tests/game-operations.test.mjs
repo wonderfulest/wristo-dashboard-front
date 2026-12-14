@@ -13,6 +13,9 @@ test('rankings ignore periods and preserve gameplay modes', () => {
 })
 test('zero and lower-is-better scores retain explicit units', () => {
   assert.equal(formatGameScore(0, 'errorMs'), '0 ms')
+  assert.equal(formatGameScore(99, 'trailPoints', 30000), '99.666 分 · 30.000 秒')
+  assert.equal(formatGameScore(99, 'trailPoints', 60000), '99.500 分 · 60.000 秒')
+  assert.equal(formatGameScore(99, 'trailPoints'), '99.000 分')
   assert.equal(formatGameScore(256, 'points'), '256 分')
   assert.equal(formatGameScore(null, 'points'), '—')
 })
