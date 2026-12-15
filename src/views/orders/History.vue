@@ -71,7 +71,7 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="Country" min-width="150" align="center">
+        <el-table-column label="购买国家 / 地区" min-width="150" align="center">
           <template #default="{ row }">
             {{ formatCountry(row.countryCode) }}
           </template>
@@ -101,6 +101,12 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
+        <el-table-column label="广告来源" min-width="192" align="center">
+          <template #default="{ row }">{{ adSource(row) }}</template>
+        </el-table-column>
+        <el-table-column label="实付金额" width="144" align="right">
+          <template #default="{ row }">{{ paidAmount(row) }}</template>
+        </el-table-column>
         <el-table-column label="Tax" width="120" align="right">
           <template #default="{ row }">
             {{ row.tax == null ? '—' : row.tax > 0 ? formatOrderAmount(row.tax, row.currencyCode) : 'N/A' }}
@@ -108,7 +114,7 @@
         </el-table-column>
         <el-table-column label="Wristo Share" width="140" align="right">
           <template #default="{ row }">
-            {{ formatOrderAmount(row.earnings, row.currencyCode) }}
+            {{ shareAmount(row) }}
           </template>
         </el-table-column>
         <el-table-column label="Merchant Name" min-width="140">
@@ -146,15 +152,19 @@
                     </div>
                   </div>
                   <div class="mobile-field">
-                    <div class="mobile-field-label">Amount</div>
-                    <div class="mobile-field-value">{{ formatOrderAmount(row.grandTotal, row.currencyCode) }}</div>
+                    <div class="mobile-field-label">实付金额</div>
+                    <div class="mobile-field-value">{{ paidAmount(row) }}</div>
+                  </div>
+                  <div class="mobile-field">
+                    <div class="mobile-field-label">广告来源</div>
+                    <div class="mobile-field-value">{{ adSource(row) }}</div>
                   </div>
                   <div class="mobile-field">
                     <div class="mobile-field-label">Device</div>
                     <div class="mobile-field-value">{{ formatDevice(row) }}</div>
                   </div>
                   <div class="mobile-field">
-                    <div class="mobile-field-label">Country</div>
+                    <div class="mobile-field-label">购买国家 / 地区</div>
                     <div class="mobile-field-value">{{ formatCountry(row.countryCode) }}</div>
                   </div>
                   <div class="mobile-field">
@@ -199,12 +209,15 @@
             <el-descriptions-item label="Tax">{{ selectedRecord.tax == null ? '—' : selectedRecord.tax > 0 ? formatOrderAmount(selectedRecord.tax, selectedRecord.currencyCode) : 'N/A' }}</el-descriptions-item>
             <el-descriptions-item label="Fee">{{ formatOrderAmount(selectedRecord.fee, selectedRecord.currencyCode) }}</el-descriptions-item>
             <el-descriptions-item label="Discount">{{ formatOrderAmount(selectedRecord.discount, selectedRecord.currencyCode) }}</el-descriptions-item>
-            <el-descriptions-item label="Grand Total">{{ formatOrderAmount(selectedRecord.grandTotal, selectedRecord.currencyCode) }}</el-descriptions-item>
-            <el-descriptions-item label="Earnings (Wristo)">{{ formatOrderAmount(selectedRecord.earnings, selectedRecord.currencyCode) }}</el-descriptions-item>
+            <el-descriptions-item label="实付金额">{{ paidAmount(selectedRecord) }}</el-descriptions-item>
+            <el-descriptions-item label="Earnings (Wristo)">{{ shareAmount(selectedRecord) }}</el-descriptions-item>
             <el-descriptions-item label="Credit Used">{{ formatOrderAmount(selectedRecord.credit, selectedRecord.currencyCode) }}</el-descriptions-item>
             <el-descriptions-item label="Currency">{{ selectedRecord.currencyCode }}</el-descriptions-item>
-            <el-descriptions-item label="Country">{{ formatCountry(selectedRecord.countryCode) }}</el-descriptions-item>
+            <el-descriptions-item label="购买国家 / 地区">{{ formatCountry(selectedRecord.countryCode) }}</el-descriptions-item>
             <el-descriptions-item label="Device">{{ formatDevice(selectedRecord) }}</el-descriptions-item>
+            <el-descriptions-item label="广告来源">{{ adSource(selectedRecord) }}</el-descriptions-item>
+            <el-descriptions-item v-if="selectedRecord.appleAdsGroupId" label="广告组 ID">{{ selectedRecord.appleAdsGroupId }}</el-descriptions-item>
+            <el-descriptions-item v-if="selectedRecord.appleAdsKeywordId" label="关键词 ID">{{ selectedRecord.appleAdsKeywordId }}</el-descriptions-item>
             <el-descriptions-item label="Origin">{{ selectedRecord.origin }}</el-descriptions-item>
             <el-descriptions-item label="Transaction ID">{{ selectedRecord.transactionId }}</el-descriptions-item>
             <el-descriptions-item label="Customer ID">{{ selectedRecord.customerId }}</el-descriptions-item>
@@ -288,6 +301,7 @@ import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
 import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
+import { adSource, formatOrderAmount, paidAmount, shareAmount } from './orderPayment'
 import OrderTabs from './OrderTabs.vue'
 import OrderRefundPanel from '@/components/orders/OrderRefundPanel.vue'
 import { getPurchaseRecordPageList } from '@/api/purchase'
@@ -440,11 +454,6 @@ const originBadgeStyle = (origin?: string | null) => {
     backgroundColor: style.bg,
     borderColor: style.border,
   } as Record<string, string>
-}
-
-const formatOrderAmount = (amount: number | null | undefined, currency?: string | null): string => {
-  if (amount == null) return '—'
-  return `${currency || 'USD'} ${(amount / 100).toFixed(2)}`
 }
 
 const formatCurrency = (amount: number): string => {

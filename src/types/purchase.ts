@@ -18,6 +18,11 @@ export interface PurchaseRecordVO {
   customerId: string
   addressId: string
   countryCode: string
+  paidAmount?: number | null
+  appleAdsAttributed?: boolean | null
+  appleAdsCampaignId?: number | null
+  appleAdsGroupId?: number | null
+  appleAdsKeywordId?: number | null
   orderProductName?: string | null
   deviceDisplayName?: string | null
   paymentMethod: string
