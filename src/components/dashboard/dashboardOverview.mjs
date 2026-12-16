@@ -44,3 +44,13 @@ export const formatDashboardMetric = (key, value) => {
   if (key === 'purchaseRate') return `${Number(value).toFixed(1)}%`
   return Number(value).toLocaleString('en-US')
 }
+
+const beijingTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+export function formatOverviewUpdate(value) {
+  const date = new Date(value || NaN)
+  return Number.isNaN(date.getTime()) ? '暂无更新时间' : `更新于 ${beijingTime.format(date)}（北京时间）`
+}

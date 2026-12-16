@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 
 import {
   buildDashboardRange,
-  calculateBusinessMetrics,
+  formatOverviewUpdate, calculateBusinessMetrics,
   formatDashboardMetric,
 } from '../src/components/dashboard/dashboardOverview.mjs'
 
@@ -124,4 +124,11 @@ test('six period orders over 150 first downloads displays four percent', () => {
   const metrics = calculateBusinessMetrics([{ orderCount: 6, earnings: 1178 }], { firstDownloads: 150, repeatDownloads: 79, purchasedDevices: 3 })
   assert.equal(metrics.purchaseRate, 4)
   assert.equal(formatDashboardMetric('purchaseRate', metrics.purchaseRate), '4.0%')
+})
+
+test('overview update uses Beijing time including midnight rollover', () => {
+  assert.equal(formatOverviewUpdate('2026-12-16T02:56:47.235782Z'), '更新于 2026-12-16 10:56:47（北京时间）')
+  assert.equal(formatOverviewUpdate('2026-12-16T16:00:00Z'), '更新于 2026-12-17 00:00:00（北京时间）')
+  assert.equal(formatOverviewUpdate(null), '暂无更新时间')
+  assert.equal(formatOverviewUpdate('invalid'), '暂无更新时间')
 })

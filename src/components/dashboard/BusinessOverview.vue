@@ -7,7 +7,7 @@
     <span class="period">统计周期：{{ filter.startDate }} 至 {{ filter.endDate }}</span>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <span v-if="overview?.ready" class="period update-status">
-      更新于 {{ overview.updatedAt || '暂无更新时间' }} · {{ overview.lagSeconds != null && overview.lagSeconds > 7200 ? '数据更新延迟' : '后台约每小时更新' }}
+      {{ formatOverviewUpdate(overview.updatedAt) }} · {{ overview.lagSeconds != null && overview.lagSeconds > 7200 ? '数据更新延迟' : '后台约每小时更新' }}
     </span>
     <el-alert v-if="!loading && !error && overview && !overview.ready" title="经营统计正在准备中，请稍后刷新" type="info" :closable="false" show-icon />
     <div class="metric-grid">
@@ -24,7 +24,7 @@
 import { computed, ref, watch } from 'vue'
 import { getBusinessOverview } from '@/api/purchase'
 import DashboardSectionFilter from './DashboardSectionFilter.vue'
-import { buildDashboardRange, calculateBusinessMetrics, formatDashboardMetric } from './dashboardOverview.mjs'
+import { buildDashboardRange, formatOverviewUpdate, calculateBusinessMetrics, formatDashboardMetric } from './dashboardOverview.mjs'
 import type { DashboardMetrics } from './dashboardOverview.mjs'
 import type { BusinessOverviewVO } from '@/types/api'
 import type { DashboardFilter } from './dashboardTypes'

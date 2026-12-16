@@ -18,3 +18,4 @@ export function buildDashboardRange(rangeType?: string, now?: Date): DashboardRa
 export function buildDesignOutputFilter(now?: Date): import('./dashboardTypes').DashboardFilter
 export function calculateBusinessMetrics(sales?: DailySalesItemVO[], funnel?: Partial<AppFunnelVO> | null): DashboardMetrics
 export function formatDashboardMetric(key: keyof DashboardMetrics, value: number | null): string
+export function formatOverviewUpdate(value: string | null): string
