@@ -729,6 +729,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/website/device-picks',
+      name: 'WebsiteDevicePicks',
+      component: () => import('@/views/website/DevicePicks.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/website/categories/:id',
       name: 'WebsiteCategoryDetail',
       component: () => import('@/views/website/CategoryDetail.vue'),

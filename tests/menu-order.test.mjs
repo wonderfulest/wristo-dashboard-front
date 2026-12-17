@@ -38,7 +38,9 @@ test('导航分区与业务顺序稳定', () => {
   )
 })
 test('全部入口唯一且可以按地址反查', () => {
-  assert.equal(menu.menuPages.length, 114)
+  assert.equal(new Set(menu.menuPages.map(page => page.path)).size, menu.menuPages.length)
+  assert.equal(new Set(menu.menuPages.map(page => page.key)).size, menu.menuPages.length)
+  assert.deepEqual(menu.searchPages('设备分类推荐').map(page => page.path), ['/website/device-picks'])
   for (const page of menu.menuPages) {
     assert.ok(page.context.startsWith(menu.resolveActiveTopMenu(page.path).title), page.path)
     assert.ok(menu.searchPages(page.path).some((item) => item.key === page.key))

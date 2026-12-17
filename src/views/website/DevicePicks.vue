@@ -1,8 +1,15 @@
 <template>
-  <el-button @click="open">设备分类推荐</el-button>
-  <el-drawer v-model="visible" title="设备分类推荐" size="min(680px, 100%)" append-to-body>
-    <div v-loading="loading" class="settings">
+  <section class="device-picks">
+    <header>
+      <h2>设备分类推荐</h2>
+      <el-button type="primary" :loading="loading" :disabled="!rules.length" @click="save">保存全部人群</el-button>
+    </header>
+    <el-result v-if="failed" icon="error" title="无法读取设备分类推荐">
+      <template #extra><el-button @click="load">重试</el-button></template>
+    </el-result>
+    <div v-else v-loading="loading" class="settings">
       <p>选择设备系列后，按顺序展示有兼容表盘的分类和标签。共用型号会交替展示相关人群的推荐。</p>
+      <strong>适用人群</strong>
       <el-select v-model="index" aria-label="适用人群">
         <el-option v-for="(row,i) in rules" :key="row.audience" :value="i"
           :label="row.title + (row.enabled ? '' : '（已停用）')" />
@@ -35,15 +42,11 @@
         </draggable>
       </template>
     </div>
-    <template #footer>
-      <el-button @click="visible=false">取消</el-button>
-      <el-button type="primary" :loading="loading" :disabled="!rules.length" @click="save">保存全部人群</el-button>
-    </template>
-  </el-drawer>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import draggable from 'vuedraggable'
 import { ElMessage } from 'element-plus'
 import instance from '@/config/axios'
@@ -60,7 +63,7 @@ interface Rule {
 interface Option { id:number; name:string; zh?:string; slug:string }
 interface Settings { rules:Rule[]; options:Option[]; families:string[] }
 const path = '/admin/categories/device-picks'
-const visible = ref(false)
+const failed = ref(false)
 const loading = ref(false)
 const index = ref(0)
 const choice = ref<number>()
@@ -81,8 +84,9 @@ function move(i:number, offset:number) {
   const list = current.value.picks
   list.splice(i+offset,0,...list.splice(i,1))
 }
-async function open() {
-  visible.value = true
+onMounted(load)
+async function load() {
+  failed.value = false
   loading.value = true
   rules.value = []
   index.value = 0
@@ -92,7 +96,7 @@ async function open() {
     rules.value = res.data.rules
     options.value = res.data.options
     families.value = res.data.families
-  } catch { ElMessage.error('无法读取设备分类推荐，请重试') }
+  } catch { failed.value = true }
   finally { loading.value = false }
 }
 async function save() {
@@ -108,12 +112,15 @@ async function save() {
     const res:ApiResponse<boolean> = await instance.post(path,rules.value)
     if (res.code !== 0 || !res.data) throw new Error('保存失败')
     ElMessage.success('已保存设备分类推荐')
-    visible.value = false
   } catch { ElMessage.error('推荐未保存，请检查配置后重试') }
   finally { loading.value = false }
 }
 </script>
 <style scoped>
+.device-picks { max-width: 900px; margin: 0 auto; }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:16px 0; }
+h2 { margin:0; font-size:20px; }
+.settings { background:var(--el-bg-color); padding:clamp(12px, 3vw, 28px); border:1px solid var(--el-border-color-light); border-radius:12px; grid-template-columns:minmax(0,1fr); }
 .settings { display:grid; gap:14px; min-height:120px; }
 .settings p { margin:0; color:var(--el-text-color-secondary); line-height:1.6; }
 .controls,.pick { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }

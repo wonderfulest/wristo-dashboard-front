@@ -159,7 +159,7 @@ export const topMenus: TopMenuGroup[] = [
     key: 'app-operations',
     title: '表盘管理',
     icon: 'Watch',
-    basePaths: ['/products', '/website/categories', '/website/tags', '/meter'],
+    basePaths: ['/products', '/website/categories', '/website/device-picks', '/website/tags', '/meter'],
     children: [
       {
         key: 'app-management',
@@ -183,6 +183,12 @@ export const topMenus: TopMenuGroup[] = [
             title: '分类管理',
             icon: 'FolderOpened',
             path: '/website/categories',
+          },
+          {
+            key: 'device-picks',
+            title: '设备分类推荐',
+            icon: 'Watch',
+            path: '/website/device-picks',
           },
         ],
       },

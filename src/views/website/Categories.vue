@@ -1,6 +1,6 @@
 <template>
   <div class="categories-page" v-loading="loading">
-    <div class="heading"><div><h2>分类管理</h2><p>拖动左侧手柄调整展示顺序，松手后自动保存。点击分类名称查看详情。</p></div><DevicePicks /><el-button type="primary" :disabled="loading" @click="editor?.open()">新增分类</el-button></div>
+    <div class="heading"><div><h2>分类管理</h2><p>拖动左侧手柄调整展示顺序，松手后自动保存。点击分类名称查看详情。</p></div><el-button type="primary" plain @click="$router.push('/website/device-picks')">设备分类推荐</el-button><el-button type="primary" :disabled="loading" @click="editor?.open()">新增分类</el-button></div>
     <div class="table-scroll">
       <table class="category-table">
         <thead><tr><th aria-label="排序"></th><th>封面</th><th>分类名称</th><th>Slug</th><th>状态</th><th>操作</th></tr></thead>
@@ -27,7 +27,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import DevicePicks from "./DevicePicks.vue"
+
 import { ref, onMounted, nextTick } from 'vue'
 import draggable from 'vuedraggable'
 import { ElMessage, ElMessageBox } from 'element-plus'
