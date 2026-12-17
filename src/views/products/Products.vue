@@ -39,7 +39,7 @@
             </el-select>
           </div>
           <div class="filter-field"><span class="filter-label">分类</span><el-select v-model="selectedIndependentCategoryId" clearable filterable placeholder="全部分类" style="width:100%" @change="handleFilterChange"><el-option v-for="c in independentCategories" :key="c.id" :label="c.nameI18n?.zh || c.name" :value="c.id" /></el-select></div>
-          <div class="filter-field"><span class="filter-label">分类状态</span><el-select v-model="categoryState" clearable placeholder="全部" style="width:100%" @change="handleFilterChange"><el-option label="未分类" value="unclassified" /><el-option label="分类超过 3 个" value="over_limit" /></el-select></div>
+          <div class="filter-field"><span class="filter-label">分类状态</span><el-select v-model="categoryState" clearable placeholder="全部" style="width:100%" @change="handleFilterChange"><el-option label="未分类" value="unclassified" /><el-option label="分类超过 1 个" value="over_limit" /></el-select></div>
           <div class="filter-field">
             <span class="filter-label">创作者</span>
             <UserSelect
@@ -382,8 +382,8 @@
       <el-form label-width="100px" :disabled="categoryBatchSaving">
         <el-form-item label="操作范围"><el-radio-group v-model="categoryBatchScope"><el-radio value="selected" :disabled="!categoryBatchAppIds.length">选中 {{ categoryBatchAppIds.length }} 个应用</el-radio><el-radio value="filtered">当前筛选全部 {{ categoryBatchCount }} 个应用</el-radio></el-radio-group></el-form-item>
         <el-form-item label="操作"><el-select v-model="categoryBatchOperation"><el-option label="添加分类" value="ADD" /><el-option label="移除分类" value="REMOVE" /><el-option label="替换分类" value="REPLACE" /></el-select></el-form-item>
-        <el-form-item label="分类"><el-select v-model="categoryBatchIds" multiple filterable :multiple-limit="categoryBatchOperation === 'REMOVE' ? 0 : 3" placeholder="选择分类"><el-option v-for="c in independentCategories.filter(c => c.slug !== 'whole')" :key="c.id" :label="c.nameI18n?.zh || c.name" :value="c.id" /></el-select></el-form-item>
-        <el-alert title="每个应用最多 3 个分类；超限或失败的应用会跳过并显示原因。替换为空将清空分类。" type="info" :closable="false" />
+        <el-form-item label="分类"><el-select v-model="categoryBatchIds" multiple filterable :multiple-limit="categoryBatchOperation === 'REMOVE' ? 0 : 1" placeholder="选择分类"><el-option v-for="c in independentCategories.filter(c => c.slug !== 'whole')" :key="c.id" :label="c.nameI18n?.zh || c.name" :value="c.id" /></el-select></el-form-item>
+        <el-alert title="每个应用最多 1 个分类；超限或失败的应用会跳过并显示原因。替换为空将清空分类。" type="info" :closable="false" />
       </el-form>
       <template v-if="categoryBatchResult"><p>匹配 {{ categoryBatchResult.matchedCount }} 个，更新 {{ categoryBatchResult.updatedCount }} 个，跳过 {{ categoryBatchResult.failures.length }} 个。</p><el-table :data="categoryBatchResult.failures" max-height="260"><el-table-column prop="appId" label="App ID" /><el-table-column prop="reason" label="跳过原因" /></el-table></template>
       <template #footer><el-button :disabled="categoryBatchSaving" @click="categoryBatchVisible = false">关闭</el-button><el-button type="primary" :loading="categoryBatchSaving" :disabled="!!categoryBatchResult" @click="submitCategoryBatch">确认修改</el-button></template>
@@ -1007,6 +1007,7 @@ function openCategoryBatch(rows?: Product[]) {
 }
 async function submitCategoryBatch() {
   if (categoryBatchSaving.value) return
+  if (categoryBatchOperation.value !== 'REMOVE' && categoryBatchIds.value.length > 1) { ElMessage.warning('每个应用只能选择一个分类'); return }
   if (categoryBatchOperation.value !== 'REPLACE' && !categoryBatchIds.value.length) { ElMessage.warning('请选择分类'); return }
   if (categoryBatchScope.value === 'filtered' && !categoryBatchFilter.value) return
   categoryBatchSaving.value = true
