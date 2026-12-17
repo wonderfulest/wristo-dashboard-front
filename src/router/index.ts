@@ -29,18 +29,6 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
-      path: '/themes/rules',
-      name: 'ThemeRules',
-      component: () => import('@/views/themes/ThemeRules.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/themes/configs',
-      name: 'ThemeConfigs',
-      component: () => import('@/views/themes/ThemeConfigs.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
       path: '/marketing/ios-watchface-push',
       name: 'IOSWatchfacePush',
       component: () => import('@/views/marketing/IOSWatchfacePush.vue'),
@@ -758,25 +746,6 @@ const router = createRouter({
       component: () => import('@/components/ops/WechatHomeBanners.vue'),
       meta: { requiresAuth: true }
     },
-    {
-      path: '/products/app-daily/config',
-      name: 'AppDailyConfig',
-      component: () => import('@/views/products/AppDailyConfig.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/products/app-daily/config/edit/:appId',
-      name: 'AppDailyConfigEdit',
-      component: () => import('@/views/products/AppDailyConfigEdit.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/products/app-daily/picks/:appId',
-      name: 'AppDailyPicks',
-      component: () => import('@/views/products/AppDailyPicks.vue'),
-      meta: { requiresAuth: true }
-    },
-    // Redirects from old app-daily paths
     {
       path: '/auth/callback',
       name: 'AuthCallback',

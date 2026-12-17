@@ -187,12 +187,6 @@ export const topMenus: TopMenuGroup[] = [
         ],
       },
       {
-        key: 'app-daily-config',
-        title: '每日一图配置',
-        icon: 'Picture',
-        path: '/products/app-daily/config',
-      },
-      {
         key: 'garmin-ecosystem',
         title: 'Garmin 生态',
         icon: 'Monitor',
@@ -384,25 +378,6 @@ export const topMenus: TopMenuGroup[] = [
             title: '颜色配置',
             icon: 'BrushFilled',
             path: '/color-type-options',
-          },
-        ],
-      },
-      {
-        key: 'theme-system',
-        title: '主题系统',
-        icon: 'CollectionTag',
-        children: [
-          {
-            key: 'theme-rules',
-            title: '主题规则',
-            icon: 'Notebook',
-            path: '/themes/rules',
-          },
-          {
-            key: 'theme-configs',
-            title: '主题配置',
-            icon: 'Setting',
-            path: '/themes/configs',
           },
         ],
       },

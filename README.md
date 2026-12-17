@@ -20,9 +20,6 @@ wristo-dashboard/
 ├── /website/categories                  → 产品分类
 ├── /products/garmin-devices              → Garmin 设备
 ├── /products/device-un-support           → 设备不支持
-├── /products/app-daily/config            → App Daily 配置列表
-├── /products/app-daily/config/edit/:appId→ App Daily 配置编辑
-├── /products/app-daily/picks/:appId      → App Daily Picks
 │
 ├──-------------------- 订单与订阅 --------------------
 ├── /orders/history                       → 订单历史
