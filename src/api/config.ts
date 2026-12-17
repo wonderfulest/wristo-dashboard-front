@@ -59,3 +59,14 @@ export const refreshReviewTime = (): Promise<ApiResponse<GlobalConfig>> => {
   const now = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   return setReviewTime(now, '作品审核时间点')
 }
+
+export interface CatalogCacheSettings {
+  version: number
+  seconds: Record<'latest' | 'popular' | 'likes' | 'category' | 'categories' | 'recommendations', number>
+}
+
+export const getCatalogCache = (): Promise<ApiResponse<CatalogCacheSettings>> =>
+  instance.get('/admin/config/catalog/cache')
+
+export const saveCatalogCache = (settings: CatalogCacheSettings): Promise<ApiResponse<CatalogCacheSettings>> =>
+  instance.post('/admin/config/catalog/cache', settings)

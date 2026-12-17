@@ -17,19 +17,36 @@
         </template>
         <template #actions>
           <el-button type="primary" :loading="loading" @click="fetchList">刷新</el-button>
+          <el-button :loading="cacheLoading" @click="openCache">首页与分类缓存</el-button>
           <el-button type="success" @click="openCreate">新增配置</el-button>
         </template>
       </ListSearchPanel>
     </div>
 
 
+    <el-dialog v-model="cacheVisible" title="首页与分类缓存" width="min(460px, 94vw)" :close-on-click-modal="false">
+      <el-form v-if="cacheSettings" label-width="120px" :disabled="cacheLoading">
+        <el-form-item v-for="(label, key) in cacheLabels" :key="key" :label="label">
+          <el-input-number v-model="cacheSettings.seconds[key]" :min="0" :max="86400" :precision="0" :aria-label="label" />
+          &nbsp;秒
+        </el-form-item>
+      </el-form>
+      <el-text type="info">填 0 关闭该项缓存，最长 86400 秒。榜单和分类表盘仅缓存前 3 页。保存后通常在 5 秒内生效。</el-text>
+      <template #footer>
+        <el-button @click="cacheVisible = false">取消</el-button>
+        <el-button type="primary" :loading="cacheLoading" @click="submitCache">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-table :data="filteredList" v-loading="loading" style="width:100%">
       <TableActionColumn>
         <template #default="{ row }">
-          <el-button size="small" type="primary" link @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="row.configKey === 'catalog.cache.seconds'" size="small" type="primary" link @click="openCache">编辑</el-button>
+          <el-button v-else size="small" type="primary" link @click="openEdit(row)">编辑</el-button>
           <el-button size="small" link @click="openHistory(row)">历史</el-button>
           <el-button
             size="small"
+            v-if="row.configKey !== 'catalog.cache.seconds'"
             :type="row.isActive ? 'success' : 'danger'"
             link
             :loading="activatingKey === row.configKey"
@@ -115,6 +132,47 @@ import { ElMessage } from 'element-plus'
 import { listConfigs, upsertConfig, getConfigHistory, activateConfig } from '@/api/config'
 import type { GlobalConfig, GlobalConfigHistory, GlobalConfigCategoryCode } from '@/types/ops'
 import { formatDateTime } from '@/utils/date'
+
+import { getCatalogCache, saveCatalogCache, type CatalogCacheSettings } from '@/api/config'
+
+const cacheLabels = {
+  latest: '最新表盘', popular: '热门表盘', likes: '最多点赞',
+  category: '分类表盘列表', categories: '普通分类', recommendations: '设备推荐分类',
+}
+const cacheSettings = ref<CatalogCacheSettings>()
+const cacheVisible = ref(false)
+const cacheLoading = ref(false)
+
+async function openCache() {
+  cacheLoading.value = true
+  try {
+    cacheSettings.value = (await getCatalogCache()).data
+    cacheVisible.value = true
+  } catch {
+    ElMessage.error('读取缓存配置失败')
+  } finally {
+    cacheLoading.value = false
+  }
+}
+
+async function submitCache() {
+  const settings = cacheSettings.value
+  if (!settings || Object.values(settings.seconds).some(v => !Number.isInteger(v) || v < 0 || v > 86400)) {
+    ElMessage.warning('请填写 0 至 86400 之间的整数')
+    return
+  }
+  cacheLoading.value = true
+  try {
+    await saveCatalogCache(settings)
+    cacheVisible.value = false
+    ElMessage.success('缓存配置已保存')
+    await fetchList()
+  } catch {
+    ElMessage.error('保存失败，请重新打开配置并核对版本')
+  } finally {
+    cacheLoading.value = false
+  }
+}
 
 const categoryOptions = [
   { label: '审计', value: 'audit' },
