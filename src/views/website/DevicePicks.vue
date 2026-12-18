@@ -12,7 +12,10 @@
       <strong>适用人群</strong>
       <el-select v-model="index" aria-label="适用人群">
         <el-option v-for="(row,i) in rules" :key="row.audience" :value="i"
-          :label="row.title + (row.enabled ? '' : '（已停用）')" />
+          :label="audienceTitle(row) + ' · ' + seriesText(row)">
+          <span class="audience-title">{{ audienceTitle(row) }}</span>
+          <span class="series" :title="seriesText(row)">{{ seriesText(row) }}</span>
+        </el-option>
       </el-select>
       <template v-if="current">
         <div class="controls">
@@ -71,6 +74,10 @@ const options = ref<Option[]>([])
 const families = ref<string[]>([])
 const rules = ref<Rule[]>([])
 const current = computed(() => rules.value[index.value])
+const audienceTitle = (row: Rule) => row.title + (row.enabled ? '' : '（已停用）')
+const seriesText = (row: Rule) => row.families.map(name =>
+  ['d2', 'marq'].includes(name) ? name.toUpperCase() : name.charAt(0).toUpperCase() + name.slice(1)
+).join('、') || '未配置设备系列'
 const keyOf = (id:number) => id
 function label(id:number) {
   const item = options.value.find(o => o.id === id)
@@ -117,6 +124,8 @@ async function save() {
 }
 </script>
 <style scoped>
+.audience-title { display:inline-block; min-width:7em; margin-right:12px; }
+.series { color:var(--el-text-color-regular); font-size:13px; font-weight:400; }
 .device-picks { max-width: 900px; margin: 0 auto; }
 header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:16px 0; }
 h2 { margin:0; font-size:20px; }
