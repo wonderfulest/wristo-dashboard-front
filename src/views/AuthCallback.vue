@@ -25,7 +25,6 @@ const clientId = 'dashboard'
 const redirectUri = getSsoRedirectUri()
 
 onMounted(async () => {
-  console.log('onMounted', userStore.userInfo)
   const code = route.query.code as string
   if (!code) {
     error.value = '未获取到 code 参数'
@@ -38,20 +37,24 @@ onMounted(async () => {
       clientId,
       redirectUri
     })
-    console.log(' res', res)
     if (res.code === 0 && res.data?.accessToken) {
-      userStore.token = res.data.accessToken
+      const token = res.data.accessToken
+      userStore.$reset()
+      userStore.token = token
       // 获取用户信息并保存
       try {
         const userRes = await getUserInfo()
+        if (userStore.token !== token) return
         if (userRes.code === 0 && userRes.data) {
           userStore.setUserInfo(userRes.data)
           router.replace('/')
         } else {
+          userStore.$reset()
           error.value = userRes.msg || '当前账号无权限访问'
         }
-      } catch (e) {
-        console.error('获取用户信息失败', e)
+      } catch {
+        if (userStore.token !== token) return
+        userStore.$reset()
         error.value = '当前账号无权限访问'
       }
     } else {

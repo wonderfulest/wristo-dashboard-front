@@ -810,7 +810,6 @@ router.beforeEach((to, _, next) => {
   const userStore = useUserStore()
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
 
-  console.log('beforeEach userInfo', userStore.userInfo)
   if (requiresAuth && !userStore.userInfo) {
     redirectToSsoLogin('dashboard')
     return
