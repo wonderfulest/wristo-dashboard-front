@@ -42,6 +42,8 @@ instance.interceptors.response.use(
     const status = error.response?.status
     if (status === 401) {
       const userStore = useUserStore()
+      const sent = error.config?.headers?.Authorization
+      if (sent !== (userStore.token ? `Bearer ${userStore.token}` : undefined)) return Promise.reject(error)
       userStore.token = ''
       userStore.userInfo = null
       ElMessage.error('登录已过期，请重新登录')

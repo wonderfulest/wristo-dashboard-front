@@ -518,6 +518,7 @@
       <el-form
         ref="formRef"
         :model="form"
+        :disabled="saving"
         :rules="rules"
         label-width="100px"
       >
@@ -532,21 +533,17 @@
           />
         </el-form-item>
         <el-form-item label="支付方式" prop="paymentMethod">
-          <el-select v-model="form.paymentMethod" @change="handlePaymentChange">
+          <el-select :disabled="!paymentConfig" v-model="form.paymentMethod" @change="handlePaymentChange">
             <el-option label="免费" value="free" />
             <el-option label="WPay 支付" value="wpay" />
             <el-option label="Garmin 官方支付" value="garmin" />
           </el-select>
         </el-form-item>
         <el-form-item label="金额" prop="price">
-          <el-input-number
-            v-model="form.price"
-            :disabled="form.paymentMethod === 'free'"
-            :precision="2"
-            :step="0.1"
-            :min="0"
-            style="width: 100%"
-          />
+          <el-select v-model="form.price" :disabled="!paymentConfig || form.paymentMethod === 'free'">
+            <el-option v-if="form.paymentMethod === 'free'" :value="0" label="免费" />
+            <el-option v-for="tier in priceTiers" :key="tier" :value="tier" :label="'$' + tier.toFixed(2)" />
+          </el-select>
         </el-form-item>
         <el-form-item label="权重" prop="storeWeight">
           <el-input-number
@@ -560,7 +557,7 @@
         <el-form-item :label="form.paymentMethod === 'free' ? '弹码时长（小时）' : '试用（小时）'" prop="trialLasts">
           <el-input-number
             v-model="form.trialLasts"
-            :disabled="form.paymentMethod === 'garmin'"
+            :disabled="!paymentConfig || form.paymentMethod === 'garmin'"
             :precision="2"
             :step="0.1"
             :min="-1"
@@ -574,7 +571,8 @@
           <el-upload
             class="avatar-uploader"
             :show-file-list="false"
-            :on-change="(file: any) => handleImageChange(file)"
+            :http-request="handleImageChange"
+            :disabled="imageUploading || saving"
             :before-upload="beforeUpload"
           >
             <img v-if="form.garminImageUrl" :src="form.garminImageUrl" class="avatar" />
@@ -584,14 +582,8 @@
         <el-form-item label="商店链接" prop="garminStoreUrl">
           <el-input v-model="form.garminStoreUrl" placeholder="请输入商店链接" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-switch
-            v-model="form.status"
-            :active-value="1"
-            :inactive-value="0"
-            active-text="启用"
-            inactive-text="禁用"
-          />
+        <el-form-item label="状态">
+          {{ form.status === 1 ? '已上线' : '已下线' }}（请在列表中切换）
         </el-form-item>
         <el-form-item label="标签">
           <el-select
@@ -616,7 +608,7 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="handleSubmit">确定</el-button>
+          <el-button type="primary" :loading="saving" :disabled="imageUploading" @click="handleSubmit">确定</el-button>
         </span>
       </template>
     </el-dialog>
@@ -855,6 +847,7 @@ import { formatDate } from '@/utils/date'
 import { formatProductGoLive } from './productDisplay.mjs'
 import { rebuildOne } from '@/api/watchface-search'
 import { submitCnCatalogProduct } from '@/api/app-management'
+import { readPayment, savePayment, priceTiers, type PaymentConfig } from '@/api/productPayment'
 import { batchUpdateProductCategories, publishProductEarly, addProductTag, deleteProductTag, createProductPackageTask, resetGarminAndRepack, fetchProductPage, updateProduct, updateProductTags, toggleProductStatus, transferProductOwner, refreshProductStats, resetAllProductStoreWeights, batchUpdateProductTrialDuration } from '@/api/products'
 import { uploadProductHeroImage } from '@/api/files'
 import { fetchCategoryCatalog, fetchProductTagPage } from '@/api/category'
@@ -962,12 +955,19 @@ const submitSelectedBatch = async () => {
   selectedBatchSubmitting.value = true
   let completed = 0
   try {
+    if (action === 'trial' && !await confirmRebuild()) return
     for (const row of rows) {
+      if (action === 'trial') {
+        const before = await readPayment(row.designId)
+        await savePayment(row.designId, before, { ...before, trialLasts: duration! })
+        completed++
+        continue
+      }
       const response = action === 'add-category'
         ? await addProductTag(row.appId, categoryId!)
         : action === 'remove-category'
           ? await deleteProductTag(row.appId, categoryId!)
-          : await updateProduct(row.appId, action === 'trial' ? { trialLasts: duration } : { storeWeight: 20 })
+          : await updateProduct(row.appId, { storeWeight: 20 })
       if (response.code !== 0) throw new Error(response.msg || '请求失败')
       completed++
     }
@@ -1428,10 +1428,30 @@ const fetchCategories = async () => {
 // 新增商品（已移除）
 
 // 编辑商品
-const handleEdit = (row: Product) => {
+const imageUploading = ref(false)
+const paymentConfig = ref<PaymentConfig>()
+const confirmRebuild = () => ElMessageBox.confirm(
+  '修改支付方式或试用时长会清除受影响应用的构建包和提交记录，设计将回到草稿，需要重新打包和提交。是否继续？',
+  '确认修改支付配置', { type: 'warning' }
+).then(() => true, () => false)
+
+const handleEdit = async (row: Product) => {
+  if (saving.value) return
+  imageUploading.value = false
+  paymentConfig.value = undefined
   form.value = { ...row, paymentMethod: row.payment?.paymentMethod || 'free', lastGoLive: row.lastGoLive || '', price: row.price ?? row.payment?.price ?? 0, storeWeight: row.storeWeight ?? 20, tags: (row.tags || []) } as any
-  handlePaymentChange()
+  const current = form.value
   dialogVisible.value = true
+  try {
+    const config = await readPayment(row.designId)
+    if (form.value !== current || !dialogVisible.value) return
+    paymentConfig.value = config
+    current.paymentMethod = config.paymentMethod
+    current.price = config.price
+    current.trialLasts = config.trialLasts
+  } catch {
+    if (form.value === current && dialogVisible.value) ElMessage.warning('支付配置读取失败，仅可编辑商品资料')
+  }
 }
 
 // 上传图片相关
@@ -1450,17 +1470,21 @@ const beforeUpload = (file: File) => {
   return true
 }
 
-async function handleImageChange(file: any) {
-  if (!file || !file.raw) return;
-  loading.value = true;
-  const res = await uploadProductHeroImage(file.raw)
-  if (res.code === 0 && res.data) {
-    form.value.garminImageUrl = res.data as string
-    ElMessage.success('图片上传成功');
-  } else {
-    ElMessage.error(res.msg || '图片上传失败');
+async function handleImageChange({ file }: { file: File }) {
+  if (imageUploading.value || saving.value) return
+  const current = form.value
+  imageUploading.value = true
+  try {
+    const res = await uploadProductHeroImage(file)
+    if (form.value !== current || !dialogVisible.value) return
+    if (res.code !== 0 || !res.data) throw new Error(res.msg || '图片上传失败')
+    current.garminImageUrl = res.data as string
+    ElMessage.success('图片上传成功')
+  } catch {
+    if (form.value === current && dialogVisible.value) ElMessage.error('图片上传失败')
+  } finally {
+    if (form.value === current) imageUploading.value = false
   }
-  loading.value = false;
 }
 
 // 提交表单
@@ -1507,33 +1531,38 @@ const handleSync = async (row: Product, target: 'index' | 'cn') => {
 }
 
 const handleSubmit = async () => {
-  if (!formRef.value || saving.value) return
-  if (!await formRef.value.validate().catch(() => false)) return
-  if (form.value.paymentMethod !== 'free' && form.value.price < 1.99) {
-    ElMessage.error('付费应用金额不能低于 1.99')
-    return
-  }
+  if (!formRef.value || saving.value || imageUploading.value) return
+  const current = form.value
   saving.value = true
+  let paymentSaved = false
   try {
-    const res = await updateProduct(form.value.appId, {
-      name: form.value.name,
-      description: form.value.description,
-      paymentMethod: form.value.paymentMethod,
-      price: form.value.price,
-      lastGoLive: form.value.lastGoLive || undefined,
-      storeWeight: form.value.storeWeight,
-      garminImageUrl: form.value.garminImageUrl,
-      garminStoreUrl: form.value.garminStoreUrl,
-      trialLasts: form.value.trialLasts,
+    if (!await formRef.value.validate().catch(() => false) || !dialogVisible.value) return
+    const tagIds = (current.tags || []).map(c => c.id)
+    const before = paymentConfig.value
+    if (before) {
+      if ((before.paymentMethod !== current.paymentMethod || before.trialLasts !== current.trialLasts)
+          && !await confirmRebuild()) return
+      if (!dialogVisible.value) return
+      const after = await savePayment(current.designId, before, current)
+      paymentSaved = after !== before
+      paymentConfig.value = after
+    }
+    const res = await updateProduct(current.appId, {
+      name: current.name,
+      description: current.description,
+      lastGoLive: current.lastGoLive || undefined,
+      storeWeight: current.storeWeight,
+      garminImageUrl: current.garminImageUrl,
+      garminStoreUrl: current.garminStoreUrl,
     })
     if (res.code !== 0) throw new Error(res.msg || '更新失败')
-    const categories = await updateProductTags(form.value.appId, (form.value.tags || []).map(c => c.id))
+    const categories = await updateProductTags(current.appId, tagIds)
     if (categories.code !== 0) throw new Error(categories.msg || '商品已保存，但标签更新失败，请重试')
     ElMessage.success('更新成功')
     dialogVisible.value = false
     await fetchProducts()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '更新失败')
+    ElMessage.error((paymentSaved ? '支付配置已保存。' : '') + (error instanceof Error ? error.message : '更新失败'))
   } finally {
     saving.value = false
   }
