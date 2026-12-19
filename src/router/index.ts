@@ -566,6 +566,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/ga/garminface',
+      name: 'GarminFaceTraffic',
+      component: () => import('@/views/ga/GarminFaceTraffic.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/ga/click-events',
       name: 'GaClickEvents',
       component: () => import('@/views/ga/GaClickEvents.vue'),

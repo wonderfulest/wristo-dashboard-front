@@ -660,6 +660,12 @@ export const topMenus: TopMenuGroup[] = [
         path: '/ga/short-links',
       },
       {
+        key: 'ga-garminface',
+        title: 'GarminFace 引流',
+        icon: 'TrendCharts',
+        path: '/ga/garminface',
+      },
+      {
         key: 'ga-click-events',
         title: '点击事件',
         icon: 'Aim',
