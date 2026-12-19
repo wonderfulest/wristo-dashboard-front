@@ -442,6 +442,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/products/search-analytics',
+      name: 'DomesticSearchAnalytics',
+      component: () => import('@/views/products/SearchAnalytics.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/products/search-records',
       name: 'SearchRecords',
       component: () => import('@/views/products/SearchRecords.vue'),

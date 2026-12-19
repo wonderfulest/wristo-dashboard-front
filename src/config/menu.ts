@@ -229,6 +229,12 @@ export const topMenus: TopMenuGroup[] = [
         icon: 'Search',
         children: [
           {
+            key: 'domestic-search-analytics',
+            title: '国内搜索分析',
+            icon: 'Histogram',
+            path: '/products/search-analytics',
+          },
+          {
             key: 'search-records-list',
             title: '搜索记录',
             icon: 'Document',
