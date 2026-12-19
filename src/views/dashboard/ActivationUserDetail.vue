@@ -27,16 +27,16 @@
       <el-card v-if="data.bindings" shadow="never">
         <template #header><h2>当前有效激活 · {{ data.bindings.length }} 条 <small>收回后仍保留历史统计</small></h2></template>
         <el-table :data="data.bindings" max-height="400" empty-text="暂无有效激活">
+          <TableActionColumn v-if="data.canRelease">
+            <template #default="{ row }">
+              <el-button type="danger" link :loading="releasing === row.id" :disabled="releasing !== null || !row.updatedMillis || !row.appId" @click="confirmRelease(row)">收回激活</el-button>
+            </template>
+          </TableActionColumn>
           <el-table-column prop="id" label="记录编号" min-width="110" />
           <el-table-column label="应用" min-width="200"><template #default="{ row }">{{ row.appName || '未知应用' }} · #{{ row.appId }}</template></el-table-column>
           <el-table-column prop="deviceName" label="设备型号" min-width="150" />
           <el-table-column label="权益" width="100"><template #default="{ row }">{{ row.entitlementType === 'SINGLE' ? '单应用' : row.entitlementType === 'BUNDLE' ? '套餐' : '订阅' }}</template></el-table-column>
           <el-table-column label="最近更新" min-width="180"><template #default="{ row }">{{ row.updatedMillis ? new Date(row.updatedMillis).toLocaleString() : '未知' }}</template></el-table-column>
-          <el-table-column v-if="data.canRelease" label="操作" width="110" fixed="right">
-            <template #default="{ row }">
-              <el-button type="danger" link :loading="releasing === row.id" :disabled="releasing !== null || !row.updatedMillis || !row.appId" @click="confirmRelease(row)">收回激活</el-button>
-            </template>
-          </el-table-column>
         </el-table>
       </el-card>
       <el-card v-if="data.apps" shadow="never">
@@ -111,6 +111,7 @@
 </template>
 
 <script setup lang="ts">
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { activationPlatforms, activationPlatformLabel } from '@/components/dashboard/activationPlatforms.mjs'
 import { useRoute, useRouter } from 'vue-router'

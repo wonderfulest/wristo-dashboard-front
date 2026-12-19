@@ -54,6 +54,12 @@ test('both app ranking tables preserve Garmin image links with hover zoom', () =
     assert.match(source, /:href="row\.app\?\.garminStoreUrl"/)
     assert.match(source, /target="_blank"/)
     assert.match(source, /rel="noopener noreferrer"/)
-    assert.match(source, /\.app-link:hover \.app-thumb/)
+    if (source === salesSource) {
+      assert.match(source, /\.app-link:hover \.app-thumb/)
+    } else {
+      assert.match(source, /@mouseenter="showPreview"/)
+      assert.match(source, /@mouseleave="preview = null"/)
+      assert.match(source, /<Teleport to="body">[\s\S]*:src="preview.src"/)
+    }
   }
 })
