@@ -9,6 +9,12 @@
         >刷新</el-button
       >
     </header>
+    <label v-if="languages.length && !workflowId">
+      按用户语言发送 · 预览语言
+      <select v-model="language">
+        <option v-for="code in languages" :key="code" :value="code">{{ code }}</option>
+      </select>
+    </label>
     <p class="hint">
       {{ loading ? '正在渲染当前修改…' : '预览当前编辑内容，不会发送邮件' }}
     </p>
@@ -36,7 +42,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { latestRequest } from '@/utils/marketingWorkflow'
 import {
   previewSavedWorkflow,
@@ -47,6 +53,15 @@ import {
   type MailPreview,
 } from '@/api/marketing-workflow'
 const props = defineProps<{ payload: WorkflowPayload; workflowId?: number }>()
+const language = ref('en')
+const languages = computed(() => {
+  try {
+    const vars = JSON.parse(props.payload.variables)
+    return vars._mailLanguage === 'auto' ? Object.keys(vars._translations ?? {}) : []
+  } catch {
+    return []
+  }
+})
 const device = ref('desktop'),
   mail = ref<MailPreview>(),
   error = ref(''),
@@ -69,6 +84,9 @@ async function refresh() {
   loading.value = true
   try {
     const payload = JSON.parse(JSON.stringify(props.payload))
+    if (languages.value.length) {
+      payload.variables = JSON.stringify({ ...JSON.parse(payload.variables), _previewLanguage: language.value })
+    }
     const result = props.workflowId
       ? unwrap(await previewSavedWorkflow(props.workflowId))
       : unwrap(await previewWorkflow(payload))
@@ -80,7 +98,7 @@ async function refresh() {
   }
 }
 watch(
-  () => JSON.stringify([props.workflowId, props.payload]),
+  () => JSON.stringify([props.workflowId, props.payload, language.value]),
   () => {
     requests.invalidate()
     clearTimeout(timer)
