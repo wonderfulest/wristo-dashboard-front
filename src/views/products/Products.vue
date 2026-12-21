@@ -564,6 +564,10 @@
           />
           <div>-1 永远不弹码；0 立即弹码；正数为等待小时数。</div>
         </el-form-item>
+        <el-form-item label="微信小程序访问">
+          <el-switch v-model="form.wechatAccess" />
+          <span style="margin-left: 12px">开启后可直接打开详情，不受上线时间和展示限制</span>
+        </el-form-item>
         <el-form-item label="上线时间" prop="lastGoLive">
           <el-date-picker v-model="form.lastGoLive" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" :clearable="false" placeholder="选择上线时间" style="width: 100%" />
         </el-form-item>
@@ -1036,6 +1040,7 @@ const form = ref({
   appId: 0,
   designId: '',
   paymentMethod: 'free',
+  wechatAccess: false,
   lastGoLive: '',
   name: '',
   description: '',
@@ -1550,6 +1555,7 @@ const handleSubmit = async () => {
     const res = await updateProduct(current.appId, {
       name: current.name,
       description: current.description,
+      wechatAccess: current.wechatAccess,
       lastGoLive: current.lastGoLive || undefined,
       storeWeight: current.storeWeight,
       garminImageUrl: current.garminImageUrl,

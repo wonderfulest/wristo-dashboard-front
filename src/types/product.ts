@@ -65,6 +65,7 @@ export interface Product {
   /** 创建与更新时间、最后一次上线时间（LocalDateTime → string） */
   createdAt?: string
   updatedAt?: string
+  wechatAccess?: boolean
   lastGoLive?: string
   /** 封面图文件列表 */
   productImages?: ProductImageVO[]
