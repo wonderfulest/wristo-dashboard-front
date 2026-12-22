@@ -291,11 +291,15 @@
     />
     <el-dialog
       v-model="testVisible"
+      @closed="testEmail = ''"
+      :close-on-press-escape="!testing"
       title="发送一封真实测试邮件"
       width="480px"
       :close-on-click-modal="!testing"
       :show-close="!testing"
-      ><p>测试邮件将发送到当前登录账号的邮箱，使用当前编辑的内容。已退订或被抑制的邮箱不能接收测试邮件。</p>
+      ><p>仅发送一封当前内容的预览。已退订或被抑制的邮箱无法接收。</p>
+      <el-input v-model.trim="testEmail" type="email" aria-label="测试邮箱" maxlength="254"
+        placeholder="输入一个测试邮箱，留空则发给当前账号" :disabled="testing" clearable />
       <template #footer
         ><el-button :disabled="testing" @click="testVisible = false"
           >取消</el-button
@@ -615,6 +619,7 @@ async function activate() {
     busy.value = false
   }
 }
+const testEmail = ref('')
 const testVisible = ref(false),
   testing = ref(false)
 async function sendTest() {
@@ -624,6 +629,7 @@ async function sendTest() {
     const result = unwrap(
       await testWorkflow(
         JSON.parse(JSON.stringify(form)),
+        testEmail.value || undefined,
       ),
     )
     ElMessage.info(result || '测试请求已处理，请检查返回状态')
