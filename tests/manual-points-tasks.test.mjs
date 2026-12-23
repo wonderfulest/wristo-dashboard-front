@@ -14,8 +14,8 @@ function setup() {
     reviewManualTask:async(id,approve,reason)=>{writes.push({id,approve,reason});return {code:0,data:{id,status:approve?'APPROVED':'REJECTED'}}},
     getManualTaskEvidence:async()=>({code:0,data:{imageBase64:'AA=='}}),
   }
-  const context={ref:value=>({value}),onMounted(){},ElMessage:{warning:m=>warnings.push(m),success(){}},ElMessageBox:{confirm:async()=>true},...Object.fromEntries(Object.keys(api).map(key=>[key,(...args)=>api[key](...args)]))}
-  return {...new Function(...Object.keys(context),`${code}; return { configs, configError, configSaving, items, selected, error, busy, reason, dialog, image, evidenceError, loadConfig, saveConfig, toggleConfig, addConfig, load, open, review };`)(...Object.values(context)),api,writes,warnings}
+  const context={onBeforeUnmount(){},Image:class {async decode(){if(this.src.endsWith('broken')) throw Error()}},ref:value=>({value}),onMounted(){},ElMessage:{warning:m=>warnings.push(m),success(){}},ElMessageBox:{confirm:async()=>true},...Object.fromEntries(Object.keys(api).map(key=>[key,(...args)=>api[key](...args)]))}
+  return {...new Function(...Object.keys(context),`${code}; return { configs, configError, configSaving, items, selected, error, busy, reason, dialog, image, evidenceError, loadConfig, saveConfig, toggleConfig, addConfig, load, open, loadEvidence, review };`)(...Object.values(context)),api,writes,warnings}
 }
 test('configuration loads authoritative values and rejects invalid amount',async()=>{
   const h=setup();await h.loadConfig();assert.equal(h.configs.value[0].enabled,false)
@@ -65,4 +65,19 @@ test('new custom task creates once then updates by stable kind',async()=>{
  h.api.saveManualTaskConfig=async data=>{updates++;return {code:0,data}}
  const item={kind:'TASK_XHS',name:'小红书',description:'发布分享',points:50,enabled:false,maxClaims:1,sortOrder:2}
  await h.saveConfig(item);await h.saveConfig({...item,points:60});assert.equal(creates,1);assert.equal(updates,1)
+})
+
+test('failed decode blocks approval and retry can load preview then original',async()=>{
+  const h=setup(), row={id:'a',hasImage:true,status:'PENDING'}
+  h.api.getManualTaskEvidence=async()=>({code:0,data:{imageBase64:'broken'}})
+  await h.open(row)
+  assert.ok(h.evidenceError.value)
+  await h.review(true)
+  assert.equal(h.writes.length,0)
+  h.api.getManualTaskEvidence=async(id,preview)=>({code:0,data:{imageBase64:'AA==',mimeType:preview?'image/jpeg':undefined}})
+  await h.loadEvidence(row,false)
+  assert.equal(h.evidenceError.value,'')
+  assert.match(h.image.value,/image\/jpeg/)
+  await h.loadEvidence(row,true)
+  assert.match(h.image.value,/image\/png/)
 })

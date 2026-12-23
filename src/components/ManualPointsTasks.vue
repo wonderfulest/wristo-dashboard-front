@@ -43,14 +43,20 @@
     </el-table>
     <el-pagination v-model:current-page="page" :page-size="20" :total="total" layout="prev, pager, next, total" :disabled="busy" @current-change="load" />
   </el-card>
-  <el-dialog v-model="dialog" title="任务凭证" width="min(720px, 94vw)" :close-on-click-modal="!busy" :show-close="!busy" :close-on-press-escape="!busy">
+  <el-dialog v-model="dialog" @close="cancelEvidence" title="任务凭证" width="min(720px, 94vw)" :close-on-click-modal="!busy" :show-close="!busy" :close-on-press-escape="!busy">
     <template v-if="selected">
       <p>{{ selected.taskName || selected.kind }} · {{ selected.points }} 积分 · {{ statuses[selected.status] }}</p>
       <p>账号 {{ selected.userId }} · 提交于 {{ date(selected.createdAt) }}</p>
       <p v-if="selected.link"><a :href="selected.link" target="_blank" rel="noopener noreferrer">{{ selected.link }}</a></p>
       <p class="note">{{ selected.note || '无备注' }}</p>
-      <el-alert v-if="evidenceError" :title="evidenceError" type="error" :closable="false" />
-      <div v-loading="evidenceLoading"><el-image v-if="image" :src="image" :preview-src-list="[image]" fit="contain" class="evidence" /></div>
+      <div v-if="selected.hasImage" class="proof">
+        <p v-if="evidenceLoading" role="status">{{ original ? '正在加载原图…' : '正在加载凭证…' }}</p>
+        <el-image v-if="image" :src="image" :preview-src-list="[image]" preview-teleported fit="contain" class="evidence" />
+        <el-alert v-if="evidenceError" :title="evidenceError" type="error" :closable="false" />
+        <el-button v-if="evidenceError" @click="loadEvidence(selected, original)">重新加载</el-button>
+        <el-button v-if="!evidenceLoading && !original && (isPreview || evidenceError)" @click="loadEvidence(selected, true)">查看原图</el-button>
+        <el-button v-if="original && evidenceError" @click="loadEvidence(selected, false)">返回预览</el-button>
+      </div>
       <p v-if="selected.reviewedAt">审核人 {{ selected.reviewerId }} · {{ date(selected.reviewedAt) }}</p>
       <p v-if="selected.status !== 'PENDING'">{{ selected.reason || '审核通过' }}</p>
       <el-input v-else v-model="reason" type="textarea" :maxlength="500" show-word-limit placeholder="审核说明（驳回时必填）" :disabled="busy" />
@@ -66,7 +72,7 @@
 </template>
 <script setup lang="ts">
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getManualTaskConfig, createManualTaskConfig, saveManualTaskConfig, getManualTasks, reviewManualTask, getManualTaskEvidence, type ManualTaskConfig, type ManualSubmission } from '@/api/manualPointsTasks'
 const saved = ref(new Map<string, ManualTaskConfig>())
@@ -122,15 +128,47 @@ async function load() {
 }
 async function open(row: ManualSubmission) {
   selected.value = row; reason.value = ''; image.value = ''; evidenceError.value = ''; dialog.value = true
-  const current = ++evidenceRevision; evidenceLoading.value = row.hasImage
+  return loadEvidence(row, false)
+}
+const original = ref(false), isPreview = ref(false)
+let request: AbortController | undefined
+function cancelEvidence() {
+  ++evidenceRevision
+  request?.abort()
+  request = undefined
+  image.value = ''
+  evidenceLoading.value = false
+}
+onBeforeUnmount(cancelEvidence)
+async function loadEvidence(row: ManualSubmission, full: boolean) {
+  cancelEvidence()
+  original.value = full
+  isPreview.value = false
+  evidenceError.value = ''
   if (!row.hasImage) return
-  try { const r = await getManualTaskEvidence(row.id); if (r.code !== 0 || !r.data) throw new Error(); if (current === evidenceRevision) image.value = `data:image/png;base64,${r.data.imageBase64}` }
-  catch { if (current === evidenceRevision) evidenceError.value = '截图读取失败，请关闭后重新查看。' }
-  finally { if (current === evidenceRevision) evidenceLoading.value = false }
+  const current = evidenceRevision
+  request = new AbortController()
+  evidenceLoading.value = true
+  try {
+    const r = await getManualTaskEvidence(row.id, !full, request.signal)
+    if (current !== evidenceRevision) return
+    if (r.code !== 0 || !r.data?.imageBase64) throw new Error()
+    const jpeg = r.data.mimeType === 'image/jpeg'
+    const decoded = new Image()
+    decoded.src = `data:image/${jpeg ? 'jpeg' : 'png'};base64,${r.data.imageBase64}`
+    await decoded.decode()
+    if (current !== evidenceRevision) return
+    isPreview.value = jpeg
+    image.value = decoded.src
+  } catch {
+    if (current === evidenceRevision) evidenceError.value = '凭证加载失败，请重试。'
+  } finally {
+    if (current === evidenceRevision) evidenceLoading.value = false
+  }
 }
 async function review(approve: boolean) {
   const row = selected.value
-  if (!row || busy.value) return
+  if (!row || busy.value || (approve && row.hasImage && !image.value)) return
   if (!approve && !reason.value.trim()) { ElMessage.warning('请填写驳回原因'); return }
   busy.value = true
   try {
@@ -145,6 +183,6 @@ onMounted(() => { void loadConfig(); void load() })
 </script>
 <style scoped>
 p { line-height: 1.7; overflow-wrap: anywhere; } .filters { display: flex; gap: 12px; margin-bottom: 16px; }
-.el-form-item :deep(.el-form-item__content) { gap: 12px; } .evidence { width: 100%; max-height: 420px; }
+.el-form-item :deep(.el-form-item__content) { gap: 12px; } .evidence { width: 100%; height: min(420px, 45vh); }
 .note { white-space: pre-wrap; } .el-pagination { margin-top: 16px; }
 </style>

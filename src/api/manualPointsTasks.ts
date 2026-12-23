@@ -12,6 +12,6 @@ export const getManualTaskConfig = (): Promise<ApiResponse<ManualTaskConfig[]>> 
 export const saveManualTaskConfig = (data: ManualTaskConfig): Promise<ApiResponse<ManualTaskConfig>> => instance.put(`${base}/config`, data)
 export const getManualTasks = (page: number, status: string): Promise<ApiResponse<ManualTaskPage>> => instance.get(base, { params: { page, ...(status ? { status } : {}) } })
 export const reviewManualTask = (id: string, approve: boolean, reason: string): Promise<ApiResponse<ManualSubmission>> => instance.post(`${base}/review`, { id, approve, reason })
-export const getManualTaskEvidence = (id: string): Promise<ApiResponse<{ imageBase64: string }>> => instance.get(`${base}/evidence`, { params: { id } })
+export const getManualTaskEvidence = (id: string, preview: boolean, signal: AbortSignal): Promise<ApiResponse<{ imageBase64: string; mimeType?: string }>> => instance.get(`${base}/evidence`, { params: { id, preview }, signal, timeout: 90000 })
 
 export const createManualTaskConfig = (data: ManualTaskConfig): Promise<ApiResponse<ManualTaskConfig>> => instance.post(`${base}/config`, data)
