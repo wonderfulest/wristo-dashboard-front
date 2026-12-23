@@ -43,3 +43,17 @@ export const listPaddleAdjustments = (params: PaddleAdjustmentQuery) => {
 export const getPaddleCreditNotePdf = (id: string) => {
   return request.get(`/admin/paddle/adjustments/${id}/credit-note`)
 }
+
+export interface PaddleTransaction {
+  id: string
+  status: string
+  customer_id?: string
+  currency_code?: string
+  invoice_number?: string
+}
+
+export const getPaddleTransaction = async (id: string): Promise<PaddleTransaction | null> => {
+  const res = await request.get(`/admin/paddle/transactions/${encodeURIComponent(id)}`)
+  const transaction = res.data?.data
+  return transaction?.id === id ? transaction : null
+}

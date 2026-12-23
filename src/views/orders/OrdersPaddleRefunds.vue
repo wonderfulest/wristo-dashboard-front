@@ -19,10 +19,11 @@
           />
         </div>
         <div class="list-search-field list-search-field--wide">
-          <span class="list-search-label">Transaction ID</span>
-          <el-input aria-label="Transaction ID"
+          <span class="list-search-label">Paddle 交易 ID</span>
+          <el-input aria-label="Paddle 交易 ID"
             v-model="queryForm.transaction_id"
-            placeholder="Transaction ID"
+            placeholder="请输入 txn_ 开头的交易 ID"
+            @keyup.enter="handleSearch"
             clearable
             style="width: 320px; margin-right: 12px;"
           />
@@ -41,6 +42,18 @@
           <el-button @click="handleReset">重置</el-button>
         </template>
       </ListSearchPanel>
+    </el-card>
+
+    <el-card v-if="searchedId" style="margin-top: 16px;" v-loading="transactionLoading">
+      <template #header>Paddle 交易详情</template>
+      <el-descriptions v-if="transaction" :column="2" border>
+        <el-descriptions-item label="Paddle 交易 ID">{{ transaction.id }}</el-descriptions-item>
+        <el-descriptions-item label="交易状态">{{ transaction.status }}</el-descriptions-item>
+        <el-descriptions-item label="客户 ID">{{ transaction.customer_id || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="币种">{{ transaction.currency_code || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="发票号">{{ transaction.invoice_number || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <span v-else-if="!transactionLoading">{{ transactionMessage }}</span>
     </el-card>
 
     <el-card class="result-card" style="margin-top: 16px;">
@@ -147,7 +160,7 @@ import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { listPaddleAdjustments, getPaddleCreditNotePdf, type PaddleAdjustmentQuery } from '@/api/paddle'
+import { getPaddleTransaction, type PaddleTransaction, listPaddleAdjustments, getPaddleCreditNotePdf, type PaddleAdjustmentQuery } from '@/api/paddle'
 import { refundPurchase, type PurchaseRefundRequest } from '@/api/refund'
 
 interface PaddleAdjustmentItem {
@@ -204,7 +217,11 @@ const refundRules: FormRules = {
   ]
 }
 
+let listVersion = 0
 const fetchData = async () => {
+  const version = ++listVersion
+  rows.value = []
+  total.value = 0
   loading.value = true
   try {
     const params: PaddleAdjustmentQuery = {
@@ -215,6 +232,7 @@ const fetchData = async () => {
       per_page: pageSize.value,
     }
     const res: any = await listPaddleAdjustments(params)
+    if (version !== listVersion) return
     const root = res?.data?.data ?? res?.data
     const adjustments = root?.adjustments
     const list: PaddleAdjustmentItem[] = Array.isArray(adjustments?.data)
@@ -228,16 +246,48 @@ const fetchData = async () => {
   } catch (e: any) {
     ElMessage.error(e?.message || '获取 Paddle 调整记录失败')
   } finally {
-    loading.value = false
+    if (version === listVersion) loading.value = false
+  }
+}
+
+const searchedId = ref('')
+const transaction = ref<PaddleTransaction | null>(null)
+const transactionLoading = ref(false)
+const transactionMessage = ref('')
+let searchVersion = 0
+
+const loadTransaction = async (id: string) => {
+  const version = ++searchVersion
+  searchedId.value = id
+  transaction.value = null
+  transactionLoading.value = !!id
+  if (!id) return
+  try {
+    const result = await getPaddleTransaction(id)
+    if (version !== searchVersion) return
+    transaction.value = result
+    transactionMessage.value = '未找到对应的 Paddle 交易'
+  } catch {
+    if (version === searchVersion) transactionMessage.value = '交易查询失败，请检查交易 ID 或稍后重试'
+  } finally {
+    if (version === searchVersion) transactionLoading.value = false
   }
 }
 
 const handleSearch = () => {
+  if (loading.value) return
+  queryForm.transaction_id = queryForm.transaction_id?.trim() || ''
+  if (queryForm.transaction_id && !/^txn_[a-zA-Z0-9]+$/.test(queryForm.transaction_id)) {
+    ElMessage.warning('请输入 txn_ 开头的 Paddle 交易 ID')
+    return
+  }
+  loadTransaction(queryForm.transaction_id)
   page.value = 1
   fetchData()
 }
 
 const handleReset = () => {
+  loadTransaction('')
   queryForm.id = ''
   queryForm.transaction_id = ''
   queryForm.customer_id = ''

@@ -58,3 +58,13 @@ test('creator invitations preserve mail variables and legacy campaigns default t
   assert.throws(() => changeCampaignType('broken', 'MARKETING'))
   assert.throws(() => validateMail('a','b','{"_campaignType":"bad"}'))
 })
+
+test('failed campaign loads keep edit mode and block saving without an active warning', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const editor = await readFile(new URL('../src/views/marketing/CampaignWizard.vue', import.meta.url), 'utf8')
+  assert.match(editor, /route.params.id \|\| id \? '编辑邮件活动'/)
+  assert.match(editor, /locked.value = result.status === 'ACTIVE'/)
+  assert.doesNotMatch(editor, /locked.value = true/)
+  assert.match(editor, /v-if="loadError"/)
+  assert.match(editor, /if \(!ready.value \|\| saving.value \|\| locked.value\)/)
+})

@@ -4,15 +4,19 @@
       <el-button @click="router.push('/marketing/campaigns')"
         >返回工作区</el-button
       >
-      <h1>{{ id ? '编辑邮件活动' : '新建邮件活动' }}</h1>
-      <span>{{ dirty ? '有未保存修改' : id ? '草稿已保存' : '尚未保存' }}</span
+      <h1>{{ route.params.id || id ? '编辑邮件活动' : '新建邮件活动' }}</h1>
+      <span v-if="ready">{{ dirty ? '有未保存修改' : id ? '草稿已保存' : '尚未保存' }}</span
       ><el-button
+        v-if="ready"
         :loading="saving"
         :disabled="locked || loading || busy"
         @click="save"
         >保存草稿</el-button
       >
     </header>
+    <el-alert v-if="loadError" :title="loadError" type="error" :closable="false">
+      <el-button link @click="loadCampaign">重新加载活动</el-button>
+    </el-alert>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-alert
       v-if="locked"
@@ -20,11 +24,11 @@
       type="warning"
       :closable="false"
     />
-    <el-steps :active="step" finish-status="success" simple
+    <el-steps v-if="ready" :active="step" finish-status="success" simple
       ><el-step v-for="title in steps" :key="title" :title="title"
     /></el-steps>
     <el-form
-      v-if="!locked"
+      v-if="ready && !locked"
       label-position="top"
       :disabled="saving || busy || loading"
       @submit.prevent
@@ -260,7 +264,7 @@
       :closable="false"
       ><el-button link @click="loadOptions">重新加载资源</el-button></el-alert
     >
-    <footer v-if="!locked">
+    <footer v-if="ready && !locked">
       <el-button :disabled="step === 0 || saving || busy" @click="step--"
         >上一步</el-button
       ><span>{{ step + 1 }} / 5</span
@@ -359,6 +363,8 @@ const route = useRoute(),
 const loading = ref(false),
   saving = ref(false),
   busy = ref(false),
+  loadError = ref(''),
+  ready = computed(() => !route.params.id || (!loading.value && !loadError.value && id.value === Number(route.params.id))),
   locked = ref(false),
   error = ref(''),
   checking = ref(false)
@@ -509,7 +515,7 @@ async function loadOptions() {
   }
 }
 async function save(): Promise<boolean> {
-  if (saving.value || locked.value) return false
+  if (!ready.value || saving.value || locked.value) return false
   saving.value = true
   error.value = ''
   try {
@@ -653,10 +659,14 @@ onBeforeRouteLeave(async () => {
     return false
   }
 })
-onMounted(async () => {
+onMounted(() => {
   loadOptions()
+  loadCampaign()
+})
+async function loadCampaign() {
   if (route.params.id) {
     loading.value = true
+    loadError.value = ''
     try {
       const result = unwrap(await getWorkflow(Number(route.params.id)))
       id.value = result.id
@@ -665,8 +675,7 @@ onMounted(async () => {
       locked.value = result.status === 'ACTIVE'
       savedSnapshot.value = JSON.stringify(form)
     } catch (e) {
-      error.value = failure(e)
-      locked.value = true
+      loadError.value = `活动 #${route.params.id} 加载失败，${failure(e)}`
     } finally {
       loading.value = false
     }
@@ -674,7 +683,7 @@ onMounted(async () => {
     const segment = Number(route.query.segmentId)
     if (segment > 0) form.segmentId = segment
   }
-})
+}
 </script>
 <style scoped>
 .wizard {
