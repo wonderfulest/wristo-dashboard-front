@@ -335,6 +335,7 @@ import {
   unwrap,
   failure,
   type WorkflowPreflight,
+  type WorkflowPayload,
 } from '@/api/marketing-workflow'
 import {
   createSegment,
@@ -342,7 +343,7 @@ import {
   type SegmentCreateDTO,
   type SegmentVO,
 } from '@/api/segment'
-import { campaignTypes, campaignType, changeCampaignType, type CampaignType, validateMail, scheduledInstant } from '@/utils/marketingWorkflow'
+import { preflightPayload, campaignTypes, campaignType, changeCampaignType, type CampaignType, validateMail, scheduledInstant } from '@/utils/marketingWorkflow'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import SegmentEditorDialog from './components/SegmentEditorDialog.vue'
 import WorkflowMailPreview from './components/WorkflowMailPreview.vue'
@@ -435,6 +436,7 @@ const confirmation = ref<WorkflowPreflight>(),
 let checkedSnapshot = '',
   checkVersion = 0,
   leaving = false
+let savedPayload: WorkflowPayload | undefined
 const dirty = computed(() => JSON.stringify(form) !== savedSnapshot.value)
 watch([() => form.segmentId, isInvitation, dirty, revision], loadAudience)
 async function approveRoster() {
@@ -531,6 +533,7 @@ async function save(): Promise<boolean> {
     revision.value = result.revision
     confirmation.value = undefined
     roster.value = undefined
+    savedPayload = result.payload
     savedSnapshot.value = snapshot
     if (route.params.id !== String(result.id)) {
       leaving = true
@@ -588,7 +591,7 @@ async function check() {
     }
     const result = isInvitation.value
       ? unwrap(await invitationPreflight(id.value!, revision.value!))
-      : unwrap(await preflightWorkflow(JSON.parse(snapshot)))
+      : unwrap(await preflightWorkflow(preflightPayload(snapshot, savedSnapshot.value, savedPayload)))
     if (version === checkVersion && snapshot === JSON.stringify(form)) {
       confirmation.value = result
       checkedSnapshot = snapshot
@@ -671,6 +674,7 @@ async function loadCampaign() {
       const result = unwrap(await getWorkflow(Number(route.params.id)))
       id.value = result.id
       revision.value = result.revision
+      savedPayload = result.payload
       Object.assign(form, hydrateWorkflowPayload(result.payload))
       locked.value = result.status === 'ACTIVE'
       savedSnapshot.value = JSON.stringify(form)

@@ -48,3 +48,10 @@ export function changeCampaignType(raw: string, type: CampaignType) {
     throw new Error('请先修正邮件变量')
   return JSON.stringify({ ...vars, _campaignType: type })
 }
+
+// Activation reads the persisted draft. Editor defaults can replace its null fields.
+export function preflightPayload<T>(snapshot: string, savedSnapshot: string, saved?: T): T {
+  return saved !== undefined && snapshot === savedSnapshot
+    ? saved
+    : JSON.parse(snapshot)
+}

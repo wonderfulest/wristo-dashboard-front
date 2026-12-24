@@ -68,3 +68,14 @@ test('failed campaign loads keep edit mode and block saving without an active wa
   assert.match(editor, /v-if="loadError"/)
   assert.match(editor, /if \(!ready.value \|\| saving.value \|\| locked.value\)/)
 })
+
+test('immediate preflight preserves stored nulls until the form is edited', async () => {
+  const { preflightPayload } = await import('../src/utils/marketingWorkflow.ts')
+  const stored = { mode: 'IMMEDIATE', sendTime: null, description: null }
+  const form = { ...stored, sendTime: '09:00', description: '' }
+  const initial = JSON.stringify(form)
+  assert.deepEqual(preflightPayload(initial, initial, stored), stored)
+  const edited = { ...form, subject: 'Updated' }
+  assert.deepEqual(preflightPayload(JSON.stringify(edited), initial, stored), edited)
+  assert.deepEqual(preflightPayload(initial, initial), form)
+})
