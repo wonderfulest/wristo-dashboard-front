@@ -8,7 +8,7 @@
           <template #item="{ element: row, index }">
             <tr :id="`category-${row.id}`">
               <td><button class="drag-handle" :aria-label="`拖动排序：${row.nameZh || row.name}`" :disabled="loading">⠿</button></td>
-              <td><el-image v-if="cover(row)" :src="cover(row)" class="cover" fit="contain" /><span v-else class="muted">未设置</span></td>
+              <td><el-image v-if="cover(row)" :src="thumbnail(cover(row))" @error="retryOriginal(cover(row))" loading="lazy" class="cover" fit="contain" /><span v-else class="muted">未设置</span></td>
               <td><router-link :to="`/website/categories/${row.id}`" @click="remember(row.id)">{{ row.nameZh || row.name }}</router-link><div class="muted" v-if="row.nameZh">{{ row.name }}</div><el-tag v-if="row.slug === 'whole'" size="small" type="info">系统入口</el-tag></td>
               <td>{{ row.slug }}</td><td><el-tag :type="row.isActive === 1 ? 'success' : 'info'">{{ row.isActive === 1 ? '网站展示' : '网站隐藏' }}</el-tag></td>
               <td><el-button link type="primary" :disabled="loading" @click="editor?.open(row)">编辑</el-button>
@@ -33,8 +33,10 @@ import draggable from 'vuedraggable'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { fetchCategoryCatalog, permanentlyDeleteCategory, moveCategoryOrder } from '@/api/category'
 import type { Category } from '@/types/category'
+import { useCategoryThumbnail } from '@/composables/useCategoryThumbnail'
 import CategoryEditDialog from '@/components/category/CategoryEditDialog.vue'
 import { categoryCover as cover } from '@/utils/categoryDisplay'
+const { thumbnail, retryOriginal } = useCategoryThumbnail()
 const categories = ref<Category[]>([]), loading = ref(false), deletingId = ref<number | null>(null)
 const editor = ref<InstanceType<typeof CategoryEditDialog>>()
 let beforeDrag: Category[] = []

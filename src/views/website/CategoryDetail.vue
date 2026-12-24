@@ -25,8 +25,8 @@
         </el-tab-pane>
         <el-tab-pane label="分类信息与素材" name="info">
           <el-descriptions title="基本信息" :column="2" border><el-descriptions-item label="默认名称">{{ category.name }}</el-descriptions-item><el-descriptions-item label="Slug">{{ category.slug }}</el-descriptions-item><el-descriptions-item v-for="(name, locale) in category.nameI18n" :key="locale" :label="String(locale)">{{ name || '未设置' }}</el-descriptions-item></el-descriptions>
-          <div class="assets"><el-card v-for="asset in assets" :key="asset.label" shadow="never"><template #header>{{ asset.label }}</template><el-image v-if="asset.url" :src="asset.url" :preview-src-list="[asset.url]" preview-teleported fit="contain" /><el-empty v-else description="未设置"><el-button link type="primary" @click="editor?.open(category)">编辑素材</el-button></el-empty></el-card></div>
-          <h3>分类卡片预览</h3><div class="previews"><div v-for="theme in themes" :key="theme" class="preview-panel" :class="theme"><div class="card-preview" :style="{ color: cardColor(theme) }"><img v-if="cardImage(theme)" :src="cardImage(theme)" alt="分类卡片预览" /><div class="shade" :style="{ background: `linear-gradient(to bottom, rgba(0,0,0,${cardOpacity(theme)}), transparent 65%)` }" /><div class="copy"><strong>{{ category.nameI18n?.zh || category.name }}</strong><p>{{ category.cardStyle?.subtitleI18n?.zh || category.cardStyle?.subtitleI18n?.en }}</p></div><span class="arrow">›</span></div><p>{{ theme === 'light' ? '浅色主题' : '深色主题' }}</p></div></div>
+          <div class="assets"><el-card v-for="asset in assets" :key="asset.label" shadow="never"><template #header>{{ asset.label }}</template><el-image v-if="asset.url" :src="thumbnail(asset.url)" @error="retryOriginal(asset.url)" loading="lazy" :preview-src-list="[asset.url]" preview-teleported fit="contain" /><el-empty v-else description="未设置"><el-button link type="primary" @click="editor?.open(category)">编辑素材</el-button></el-empty></el-card></div>
+          <h3>分类卡片预览</h3><div class="previews"><div v-for="theme in themes" :key="theme" class="preview-panel" :class="theme"><div class="card-preview" :style="{ color: cardColor(theme) }"><img v-if="cardImage(theme)" :src="thumbnail(cardImage(theme))" @error="retryOriginal(cardImage(theme))" loading="lazy" alt="分类卡片预览" /><div class="shade" :style="{ background: `linear-gradient(to bottom, rgba(0,0,0,${cardOpacity(theme)}), transparent 65%)` }" /><div class="copy"><strong>{{ category.nameI18n?.zh || category.name }}</strong><p>{{ category.cardStyle?.subtitleI18n?.zh || category.cardStyle?.subtitleI18n?.en }}</p></div><span class="arrow">›</span></div><p>{{ theme === 'light' ? '浅色主题' : '深色主题' }}</p></div></div>
         </el-tab-pane>
       </el-tabs>
     </template>
@@ -40,8 +40,10 @@ import { getCategory } from '@/api/category'
 import { fetchProductPage } from '@/api/products'
 import type { Category } from '@/types/category'
 import type { Product } from '@/types/product'
+import { useCategoryThumbnail } from '@/composables/useCategoryThumbnail'
 import CategoryEditDialog from '@/components/category/CategoryEditDialog.vue'
 import { categoryImageUrl as imageUrl, categoryCover } from '@/utils/categoryDisplay'
+const { thumbnail, retryOriginal } = useCategoryThumbnail()
 const route = useRoute(), router = useRouter(), editor = ref<InstanceType<typeof CategoryEditDialog>>()
 const category = ref<Category>(), loading = ref(false), error = ref(''), tab = ref('apps')
 const products = ref<Product[]>([]), productsLoading = ref(false), productsError = ref(''), keyword = ref(''), status = ref<number>(), page = ref(1), total = ref(0)
