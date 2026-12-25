@@ -21,15 +21,15 @@ function setup() {
   vm.runInContext(compiled + '\nglobalThis.state = { fetchMetrics, metrics, overview, loading, error, filter }', context)
   return { ...context.state, requests, events }
 }
-const ready = { code: 0, data: { ready: true, revenue: 1234, orders: 3, downloads: 120, firstDownloads: 100, repeatDownloads: 20, purchasedDevices: 5, updatedAt: '2026-11-03 10:00:00', lagSeconds: 30 } }
+const ready = { code: 0, data: { ready: true, revenue: 1234, orders: 3, firstDownloads: 100, updatedAt: '2026-11-03 10:00:00' } }
 
-test('overview uses only preaggregated endpoint and keeps exact funnel separate', async () => {
+test('overview uses the direct overview endpoint and keeps exact funnel separate', async () => {
   const api = await readFile(new URL('../src/api/purchase.ts', import.meta.url), 'utf8')
   assert.match(api, /instance.post\('\/admin\/purchases\/business-overview', dto\)/)
   assert.doesNotMatch(source, /getSales|getFunnel/)
   assert.match(api, /instance.post\('\/admin\/purchases\/funnel', dto\)/)
   assert.match(source, /metrics\?\.\[item.key\] \?\? null/)
-  assert.match(source, /overview.lagSeconds > 7200/)
+  assert.doesNotMatch(source, /lagSeconds|repeatDownloads|每小时更新/)
 })
 
 test('loading and preparing never emit or display fabricated zero metrics', async () => {

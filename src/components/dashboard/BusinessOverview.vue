@@ -7,9 +7,9 @@
     <span class="period">统计周期：{{ filter.startDate }} 至 {{ filter.endDate }}</span>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <span v-if="overview?.ready" class="period update-status">
-      {{ formatOverviewUpdate(overview.updatedAt) }} · {{ overview.lagSeconds != null && overview.lagSeconds > 7200 ? '数据更新延迟' : '后台约每小时更新' }}
+      {{ formatOverviewUpdate(overview.updatedAt) }}
     </span>
-    <el-alert v-if="!loading && !error && overview && !overview.ready" title="经营统计正在准备中，请稍后刷新" type="info" :closable="false" show-icon />
+    <el-alert v-if="!loading && !error && overview && !overview.ready" title="经营数据暂不可用，请稍后刷新" type="info" :closable="false" show-icon />
     <div class="metric-grid">
       <article v-for="item in cards" :key="item.key" class="metric-card" :class="`metric-card--${item.tone}`">
         <span class="metric-label">{{ item.label }}</span>
@@ -40,7 +40,6 @@ const cards = [
   { key: 'revenue' as const, label: '销售收入', note: '统计周期内已记录收入', tone: 'green' },
   { key: 'orders' as const, label: '订单数', note: '仅统计产生销售收入的订单', tone: 'blue' },
   { key: 'downloads' as const, label: '首次下载', note: '统计期内首次出现的设备与表盘', tone: 'amber' },
-  { key: 'repeatDownloads' as const, label: '历史重新上报', note: '单独统计，不计入购买率分母', tone: 'blue' },
   { key: 'purchaseRate' as const, label: '购买率', note: '统计周期内订单数 ÷ 首次下载数', tone: 'coral' },
 ]
 
@@ -64,7 +63,7 @@ const fetchMetrics = async () => {
     if (response.code !== 0 || !response.data) throw new Error('统计加载失败')
     overview.value = response.data
     if (!response.data.ready) return
-    metrics.value = calculateBusinessMetrics([{ date: '', launchCount: 0, downloads: response.data.downloads, earnings: response.data.revenue, orderCount: response.data.orders }], response.data)
+    metrics.value = calculateBusinessMetrics(response.data)
     emit('metrics-change', metrics.value)
   } catch {
     if (request !== metricsRequest) return

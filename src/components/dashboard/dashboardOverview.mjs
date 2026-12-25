@@ -23,18 +23,14 @@ export const buildDesignOutputFilter = (now = new Date()) => {
   return { rangeType: 'today', startDate: range.startDate, endDate: range.endDate, appId: null }
 }
 
-export const calculateBusinessMetrics = (sales = [], funnel = null) => {
-  const totals = sales.reduce((result, item) => ({
-    revenue: result.revenue + (Number(item?.earnings) || 0) / 100,
-    orders: result.orders + (Number(item?.orderCount) || 0),
-    downloads: result.downloads + (Number(item?.downloads) || 0),
-  }), { revenue: 0, orders: 0, downloads: 0 })
-  const downloads = Number(funnel?.firstDownloads) || 0
+export const calculateBusinessMetrics = (overview) => {
+  const orders = Number(overview?.orders) || 0
+  const downloads = Number(overview?.firstDownloads) || 0
   return {
-    ...totals,
+    revenue: (Number(overview?.revenue) || 0) / 100,
+    orders,
     downloads,
-    repeatDownloads: Number(funnel?.repeatDownloads) || 0,
-    purchaseRate: downloads > 0 ? totals.orders * 100 / downloads : null,
+    purchaseRate: downloads > 0 ? orders * 100 / downloads : null,
   }
 }
 

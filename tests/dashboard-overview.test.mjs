@@ -35,30 +35,22 @@ test('buildDashboardRange supports dashboard single-day and three-day shortcuts'
   })
 })
 
-test('calculateBusinessMetrics aggregates cents and counts without inventing comparison data', () => {
-  const metrics = calculateBusinessMetrics(
-    [
-      { date: '2026-08-12', orderCount: 2, downloads: 80, earnings: 1298 },
-      { date: '2026-08-13', orderCount: 3, downloads: 120, earnings: 2702 },
-    ],
-    { downloads: 300, firstDownloads: 200, repeatDownloads: 100, purchasedDevices: 10, appPurchases: 6, bundlePurchases: 4 },
-  )
+test('calculateBusinessMetrics converts cents and counts without inventing comparison data', () => {
+  const metrics = calculateBusinessMetrics({ revenue: 4000, orders: 5, firstDownloads: 200 })
 
   assert.deepEqual(metrics, {
     revenue: 40,
     orders: 5,
     downloads: 200,
-    repeatDownloads: 100,
     purchaseRate: 2.5,
   })
 })
 
 test('calculateBusinessMetrics safely handles missing and zero funnel data', () => {
-  assert.deepEqual(calculateBusinessMetrics([], null), {
+  assert.deepEqual(calculateBusinessMetrics(null), {
     revenue: 0,
     orders: 0,
     downloads: 0,
-    repeatDownloads: 0,
     purchaseRate: null,
   })
 })
@@ -82,6 +74,8 @@ test('dashboard overview and sales pages separate operational and sales sections
   assert.match(source, /<DashboardFilterBar\s*\/>/)
   assert.match(source, /<BusinessOverview\s*\/>/)
   assert.match(source, /OperationsInbox/)
+  assert.equal((overview.match(/key: '/g) || []).length, 4)
+  assert.doesNotMatch(overview, /repeatDownloads|历史重新上报|每小时更新/)
   assert.doesNotMatch(source, /SalesLineChart|FunnelAnalytics|LaunchOperationsRecommendation|CategoryValueMatrix/)
   assert.match(salesPage, /<SalesLineChart\s*\/>/)
   assert.match(salesPage, /<FunnelAnalytics\s*\/>/)
@@ -112,16 +106,15 @@ test('review time action exposes all three operational steps', async () => {
 
 
 test('purchase rate uses period orders divided by first downloads and excludes repeat reports', () => {
-  const sales = [{ earnings: 100, orderCount: 99, downloads: 999 }]
-  const empty = calculateBusinessMetrics(sales, { downloads: 100, firstDownloads: 0, repeatDownloads: 100, purchasedDevices: 0, appPurchases: 99 })
+  const empty = calculateBusinessMetrics({ orders: 99, firstDownloads: 0 })
   assert.equal(empty.downloads, 0)
   assert.equal(empty.purchaseRate, null)
-  const converted = calculateBusinessMetrics(sales, { downloads: 100, firstDownloads: 10, repeatDownloads: 90, purchasedDevices: 2, appPurchases: 99 })
+  const converted = calculateBusinessMetrics({ orders: 99, firstDownloads: 10 })
   assert.equal(converted.purchaseRate, 990)
 })
 
 test('six period orders over 150 first downloads displays four percent', () => {
-  const metrics = calculateBusinessMetrics([{ orderCount: 6, earnings: 1178 }], { firstDownloads: 150, repeatDownloads: 79, purchasedDevices: 3 })
+  const metrics = calculateBusinessMetrics({ orders: 6, revenue: 1178, firstDownloads: 150 })
   assert.equal(metrics.purchaseRate, 4)
   assert.equal(formatDashboardMetric('purchaseRate', metrics.purchaseRate), '4.0%')
 })
