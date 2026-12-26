@@ -564,6 +564,10 @@
           />
           <div>-1 永远不弹码；0 立即弹码；正数为等待小时数。</div>
         </el-form-item>
+        <el-form-item label="小程序提前上线">
+          <el-switch v-model="form.wechatEarlyRelease" />
+          <span style="margin-left: 12px">仅微信小程序跳过审核时间，仍需上架。iOS 和网站继续按审核时间展示。</span>
+        </el-form-item>
         <el-form-item label="微信小程序访问">
           <el-switch v-model="form.wechatAccess" />
           <span style="margin-left: 12px">开启后可直接打开详情，不受上线时间和展示限制</span>
@@ -1041,6 +1045,7 @@ const form = ref({
   designId: '',
   paymentMethod: 'free',
   wechatAccess: false,
+  wechatEarlyRelease: false,
   lastGoLive: '',
   name: '',
   description: '',
@@ -1556,6 +1561,7 @@ const handleSubmit = async () => {
       name: current.name,
       description: current.description,
       wechatAccess: current.wechatAccess,
+      wechatEarlyRelease: current.wechatEarlyRelease,
       lastGoLive: current.lastGoLive || undefined,
       storeWeight: current.storeWeight,
       garminImageUrl: current.garminImageUrl,
