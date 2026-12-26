@@ -692,6 +692,7 @@ export const topMenus: TopMenuGroup[] = [
     basePaths: [
       '/looks',
       '/website/home-banners',
+      '/website/home-v2',
       '/website/ios-home-recommendations',
       '/website/studio-memberships',
       '/marketing/miniapp',
@@ -727,6 +728,9 @@ export const topMenus: TopMenuGroup[] = [
         title: 'iOS',
         children: [
           {
+            key: 'daily-home', title: '首页推荐中心', icon: 'Star', path: '/website/home-v2',
+          },
+          {
             key: 'ios-home-recommendations',
             title: 'iOS 首页 Banner',
             icon: 'Picture',
@@ -734,13 +738,13 @@ export const topMenus: TopMenuGroup[] = [
           },
           {
             key: 'looks-reviews',
-            title: 'Looks 内容审核',
+            title: '穿搭内容归档',
             icon: 'DocumentChecked',
             path: '/looks/reviews',
           },
           {
             key: 'looks-reports',
-            title: 'Looks 举报',
+            title: '穿搭举报归档',
             icon: 'Warning',
             path: '/looks/reports',
           },

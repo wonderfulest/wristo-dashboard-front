@@ -153,6 +153,9 @@ export const replyProductReview = (reviewId: number, reply: string): Promise<Api
 }
 
 // 更新产品
+export const setProductHidden = (appId: number, hidden: boolean): Promise<ApiResponse<Product>> =>
+  instance.post(`/admin/products/store-display/${appId}`, { storeVisibility: hidden ? 'HIDDEN' : 'VISIBLE' })
+
 export const updateProduct = (appId: number, data: Partial<Product> & { paymentMethod?: string }): Promise<ApiResponse<Product>> => {
   return instance.post(`/admin/products/update/${appId}`, data)
 }

@@ -66,6 +66,7 @@ export interface Product {
   createdAt?: string
   updatedAt?: string
   wechatAccess?: boolean
+  storeVisibility?: 'HIDDEN' | 'VISIBLE'
   wechatEarlyRelease?: boolean
   lastGoLive?: string
   /** 封面图文件列表 */

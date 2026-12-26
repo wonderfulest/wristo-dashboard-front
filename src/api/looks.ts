@@ -33,17 +33,8 @@ export function listLookReports(page: number, status: string): Promise<ApiRespon
 export function getLookReport(id: number): Promise<ApiResponse<LookReport>> {
   return instance.get(`/admin/looks/reports/${id}`)
 }
-export function dismissLookReport(id: number): Promise<ApiResponse<boolean>> {
-  return instance.put(`/admin/looks/reports/${id}/dismiss`)
-}
-export function moderateLookReport(report: LookReport): Promise<ApiResponse<boolean>> {
-  return report.comment_id != null
-    ? instance.delete(`/admin/looks/${report.post_id}/comments/${report.comment_id}`)
-    : instance.put(`/admin/looks/${report.post_id}/hide`)
-}
-
 export type LookReviewType = 'posts' | 'comments'
-export type LookReviewState = 'all' | 'pending' | 'visible' | 'rejected' | 'unlisted' | 'hidden' | 'deleted'
+export type LookReviewState = 'archived' | 'all' | 'pending' | 'visible' | 'rejected' | 'unlisted' | 'hidden' | 'deleted'
 export type LookReviewMethod = 'all' | 'auto' | 'manual'
 export interface LookReview {
   id: number
@@ -51,6 +42,8 @@ export interface LookReview {
   author_name?: string
   created_at: string
   state: string
+  pre_archive_state?: string
+  archived_at?: string
   submission_version?: string
   reviewed_by?: number | null
   reviewed_at?: string | null
@@ -76,20 +69,6 @@ export function listLookReviews(type: LookReviewType, state: LookReviewState, pa
 export function getLookReview(type: LookReviewType, id: number): Promise<ApiResponse<LookReview>> {
   return instance.get(`/admin/looks/reviews/${type}/${id}`)
 }
-export function decideLookReview(type: LookReviewType, id: number, approved: boolean, reason: string, submissionVersion?: string): Promise<ApiResponse<boolean>> {
-  return instance.put(`/admin/looks/reviews/${type}/${id}`, { approved, reason, submissionVersion })
-}
 export function getLookReviewMedia(mediaId: string, thumbnail: boolean, signal: AbortSignal): Promise<Blob> {
   return instance.get(`/admin/looks/media/${mediaId}`, { params: { thumbnail }, responseType: 'blob', signal })
-}
-
-export function changeLookVisibility(type: LookReviewType, id: number, current: string, target: string): Promise<ApiResponse<boolean>> {
-  return instance.put(`/admin/looks/reviews/${type}/${id}/visibility`, { current, target })
-}
-
-export function getLookAutoReview(): Promise<ApiResponse<{ enabled: boolean }>> {
-  return instance.get('/admin/looks/auto-review')
-}
-export function saveLookAutoReview(enabled: boolean): Promise<ApiResponse<{ enabled: boolean }>> {
-  return instance.put('/admin/looks/auto-review', { enabled })
 }

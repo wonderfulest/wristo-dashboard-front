@@ -11,17 +11,17 @@ test('accepts exact zero and counts beyond a list page, rejects unavailable or i
 
 test('partial failure remains unknown without hiding successful queues', async () => {
   const loaders = Object.fromEntries(reviewCategories.map(({ key }) => [key, async () => 12]))
-  loaders.comments = async () => { throw new Error('offline') }
+  loaders.social = async () => { throw new Error('offline') }
   const result = await loadReviewCounts(loaders)
-  assert.deepEqual(result.comments, { count: null, error: true })
+  assert.deepEqual(result.social, { count: null, error: true })
   assert.equal(reviewCategories.find(item => item.key === 'promoterApplications')?.path, '/marketing/miniapp/promoter-applications')
   assert.deepEqual(result.promoterApplications, { count: 12, error: false })
   assert.deepEqual(result.designs, { count: 12, error: false })
-  assert.deepEqual(result.reports, { count: 12, error: false })
+  assert.equal(result.reports, undefined)
   assert.equal(reviewCategories.find(item => item.key === 'manualTasks')?.path, '/marketing/miniapp/rewards')
   assert.deepEqual(result.manualTasks, { count: 12, error: false })
-  loaders.comments = async () => 0
-  assert.deepEqual((await loadReviewCounts(loaders)).comments, { count: 0, error: false })
+  loaders.social = async () => 0
+  assert.deepEqual((await loadReviewCounts(loaders)).social, { count: 0, error: false })
 })
 
 test('manual task totals include all pages and a failed request does not report zero', async () => {

@@ -136,6 +136,7 @@
 
     <div v-if="batchMode" class="product-actions-bar">
       <span>已选 {{ selectedProducts.length }} 个应用（仅当前页，翻页或搜索后清空）</span>
+      <el-button :disabled="!selectedProducts.length" @click="$router.push({path: '/website/home-v2', query: { ids: selectedProducts.map(p => p.appId).join(',') }})">加入推荐池</el-button>
       <el-button type="primary" :disabled="!selectedProducts.length || selectedBatchSubmitting" @click="selectedBatchDialogVisible = true">操作选中应用</el-button>
     </div>
     <ListToolbar title="表盘" :preferences="prefs" :columns="columns" :total="total" :loading="loading"
@@ -160,6 +161,10 @@
             <el-button type="primary" link @click="openPoints(row.appId)">积分兑换</el-button>
             <el-button type="primary" link :loading="syncing.get(row.appId) === 'index'" :disabled="syncing.has(row.appId)" @click="handleSync(row, 'index')">同步索引</el-button>
             <el-button type="primary" link :loading="syncing.get(row.appId) === 'cn'" :disabled="syncing.has(row.appId)" @click="handleSync(row, 'cn')">同步到国内数据库</el-button>
+            <el-tooltip content="隐藏后仅完整 App ID 可搜到，不影响上架状态">
+              <el-switch active-text="隐藏应用" :model-value="row.storeVisibility === 'HIDDEN'"
+                :loading="changingVisibility.has(row.appId)" @change="toggleHidden(row)" />
+            </el-tooltip>
             <el-button type="warning" link :disabled="row.status !== 1" :loading="publishingEarly.has(row.appId)" @click="handlePublishEarly(row)">提前上线</el-button>
             <el-button
               :type="row.status === 1 ? 'danger' : 'success'"
@@ -348,6 +353,10 @@
             <el-button type="primary" link @click="openPoints(row.appId)">积分兑换</el-button>
             <el-button type="primary" link :loading="syncing.get(row.appId) === 'index'" :disabled="syncing.has(row.appId)" @click="handleSync(row, 'index')">同步索引</el-button>
             <el-button type="primary" link :loading="syncing.get(row.appId) === 'cn'" :disabled="syncing.has(row.appId)" @click="handleSync(row, 'cn')">同步到国内数据库</el-button>
+            <el-tooltip content="隐藏后仅完整 App ID 可搜到，不影响上架状态">
+              <el-switch active-text="隐藏应用" :model-value="row.storeVisibility === 'HIDDEN'"
+                :loading="changingVisibility.has(row.appId)" @change="toggleHidden(row)" />
+            </el-tooltip>
             <el-button type="warning" link :disabled="row.status !== 1" :loading="publishingEarly.has(row.appId)" @click="handlePublishEarly(row)">提前上线</el-button>
             <el-button
               size="small"
@@ -856,7 +865,7 @@ import { formatProductGoLive } from './productDisplay.mjs'
 import { rebuildOne } from '@/api/watchface-search'
 import { submitCnCatalogProduct } from '@/api/app-management'
 import { readPayment, savePayment, priceTiers, type PaymentConfig } from '@/api/productPayment'
-import { batchUpdateProductCategories, publishProductEarly, addProductTag, deleteProductTag, createProductPackageTask, resetGarminAndRepack, fetchProductPage, updateProduct, updateProductTags, toggleProductStatus, transferProductOwner, refreshProductStats, resetAllProductStoreWeights, batchUpdateProductTrialDuration } from '@/api/products'
+import { setProductHidden, batchUpdateProductCategories, publishProductEarly, addProductTag, deleteProductTag, createProductPackageTask, resetGarminAndRepack, fetchProductPage, updateProduct, updateProductTags, toggleProductStatus, transferProductOwner, refreshProductStats, resetAllProductStoreWeights, batchUpdateProductTrialDuration } from '@/api/products'
 import { uploadProductHeroImage } from '@/api/files'
 import { fetchCategoryCatalog, fetchProductTagPage } from '@/api/category'
 import type { Product, ProductPageQuery } from '@/types/product'
@@ -1501,6 +1510,23 @@ async function handleImageChange({ file }: { file: File }) {
 const handlePaymentChange = () => {
   if (form.value.paymentMethod === 'free') form.value.price = 0
   if (form.value.paymentMethod === 'garmin') form.value.trialLasts = 0
+}
+
+const changingVisibility = reactive(new Set<number>())
+const toggleHidden = async (row: Product) => {
+  if (changingVisibility.has(row.appId)) return
+  changingVisibility.add(row.appId)
+  try {
+    const hidden = row.storeVisibility !== 'HIDDEN'
+    const response = await setProductHidden(row.appId, hidden)
+    if (response.code !== 0) return ElMessage.error(response.msg || '更新展示状态失败')
+    row.storeVisibility = hidden ? 'HIDDEN' : 'VISIBLE'
+    ElMessage.success(hidden ? '已隐藏，仅完整 App ID 可搜到' : '已恢复常规展示规则')
+  } catch {
+    ElMessage.error('更新展示状态失败')
+  } finally {
+    changingVisibility.delete(row.appId)
+  }
 }
 
 const publishingEarly = reactive(new Set<number>())
