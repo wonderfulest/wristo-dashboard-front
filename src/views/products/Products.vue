@@ -239,7 +239,7 @@
         </template>
       </el-table-column> -->
 
-      <el-table-column label="分类" v-if="visibleColumn('分类')" width="220"><template #default="{ row }"><el-tag v-for="c in row.categories" :key="c.id">{{ c.nameI18n?.zh || c.name }}</el-tag><span v-if="!row.categories?.length">未分类</span><el-tag v-if="row.categories?.length > 3" type="warning">超过 3 个</el-tag><el-button link @click="openCategoryBatch([row])">编辑</el-button></template></el-table-column>
+      <el-table-column label="分类" v-if="visibleColumn('分类')" width="220"><template #default="{ row }"><el-tag v-for="c in row.categories" :key="c.id">{{ c.nameI18n?.zh || c.name }}</el-tag><span v-if="!row.categories?.length">未分类</span><el-tag v-if="row.categories?.length > 1" type="warning">分类冲突</el-tag><el-button link @click="openCategoryBatch([row])">编辑</el-button></template></el-table-column>
       <el-table-column label="标签" v-if="visibleColumn('标签')" width="220">
         <template #default="{ row }">
           <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px;">
@@ -391,8 +391,8 @@
       <el-form label-width="100px" :disabled="categoryBatchSaving">
         <el-form-item label="操作范围"><el-radio-group v-model="categoryBatchScope"><el-radio value="selected" :disabled="!categoryBatchAppIds.length">选中 {{ categoryBatchAppIds.length }} 个应用</el-radio><el-radio value="filtered">当前筛选全部 {{ categoryBatchCount }} 个应用</el-radio></el-radio-group></el-form-item>
         <el-form-item label="操作"><el-select v-model="categoryBatchOperation"><el-option label="添加分类" value="ADD" /><el-option label="移除分类" value="REMOVE" /><el-option label="替换分类" value="REPLACE" /></el-select></el-form-item>
-        <el-form-item label="分类"><el-select v-model="categoryBatchIds" multiple filterable :multiple-limit="categoryBatchOperation === 'REMOVE' ? 0 : 1" placeholder="选择分类"><el-option v-for="c in independentCategories.filter(c => c.slug !== 'whole')" :key="c.id" :label="c.nameI18n?.zh || c.name" :value="c.id" /></el-select></el-form-item>
-        <el-alert title="每个应用最多 1 个分类；超限或失败的应用会跳过并显示原因。替换为空将清空分类。" type="info" :closable="false" />
+        <el-form-item label="分类"><el-select v-model="categoryBatchId" clearable filterable placeholder="选择分类"><el-option v-for="c in independentCategories.filter(c => c.slug !== 'whole')" :key="c.id" :label="c.nameI18n?.zh || c.name" :value="c.id" /></el-select></el-form-item>
+        <el-alert title="每个应用只能属于一个大分类。添加仅适用于未分类应用，切换请用替换。替换时留空会清除分类。" type="info" :closable="false" />
       </el-form>
       <template v-if="categoryBatchResult"><p>匹配 {{ categoryBatchResult.matchedCount }} 个，更新 {{ categoryBatchResult.updatedCount }} 个，跳过 {{ categoryBatchResult.failures.length }} 个。</p><el-table :data="categoryBatchResult.failures" max-height="260"><el-table-column prop="appId" label="App ID" /><el-table-column prop="reason" label="跳过原因" /></el-table></template>
       <template #footer><el-button :disabled="categoryBatchSaving" @click="categoryBatchVisible = false">关闭</el-button><el-button type="primary" :loading="categoryBatchSaving" :disabled="!!categoryBatchResult" @click="submitCategoryBatch">确认修改</el-button></template>
@@ -1009,14 +1009,14 @@ const appliedProductQuery = ref<ProductPageQuery>()
 const categoryBatchVisible = ref(false), categoryBatchSaving = ref(false)
 const categoryBatchScope = ref<'selected' | 'filtered'>('selected')
 const categoryBatchOperation = ref<'ADD' | 'REMOVE' | 'REPLACE'>('ADD')
-const categoryBatchIds = ref<number[]>([]), categoryBatchAppIds = ref<number[]>([]), categoryBatchCount = ref(0)
+const categoryBatchId = ref<number>(), categoryBatchAppIds = ref<number[]>([]), categoryBatchCount = ref(0)
 const categoryBatchFilter = ref<ProductPageQuery>()
 const categoryBatchResult = ref<import('@/api/products').CategoryBatchResult>()
 function openCategoryBatch(rows?: Product[]) {
   categoryBatchAppIds.value = (rows || selectedProducts.value).map(p => p.appId)
   categoryBatchScope.value = categoryBatchAppIds.value.length ? 'selected' : 'filtered'
   categoryBatchOperation.value = rows?.length === 1 ? 'REPLACE' : 'ADD'
-  categoryBatchIds.value = rows?.length === 1 ? (rows[0].categories || []).map(c => c.id) : []
+  categoryBatchId.value = rows?.length === 1 ? rows[0].categories?.[0]?.id : undefined
   categoryBatchFilter.value = appliedProductQuery.value ? { ...appliedProductQuery.value } : undefined
   categoryBatchCount.value = total.value
   categoryBatchResult.value = undefined
@@ -1024,13 +1024,12 @@ function openCategoryBatch(rows?: Product[]) {
 }
 async function submitCategoryBatch() {
   if (categoryBatchSaving.value) return
-  if (categoryBatchOperation.value !== 'REMOVE' && categoryBatchIds.value.length > 1) { ElMessage.warning('每个应用只能选择一个分类'); return }
-  if (categoryBatchOperation.value !== 'REPLACE' && !categoryBatchIds.value.length) { ElMessage.warning('请选择分类'); return }
+  if (categoryBatchOperation.value !== 'REPLACE' && categoryBatchId.value == null) { ElMessage.warning('请选择分类'); return }
   if (categoryBatchScope.value === 'filtered' && !categoryBatchFilter.value) return
   categoryBatchSaving.value = true
   try {
     const target = categoryBatchScope.value === 'selected' ? { appIds: categoryBatchAppIds.value } : { filter: categoryBatchFilter.value! }
-    const res = await batchUpdateProductCategories({ ...target, operation: categoryBatchOperation.value, categoryIds: categoryBatchIds.value })
+    const res = await batchUpdateProductCategories({ ...target, operation: categoryBatchOperation.value, categoryIds: categoryBatchId.value == null ? [] : [categoryBatchId.value] })
     if (res.code !== 0) throw new Error(res.msg)
     categoryBatchResult.value = res.data
     await fetchProducts()
