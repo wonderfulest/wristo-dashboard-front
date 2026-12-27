@@ -30,13 +30,13 @@
       <el-table-column prop="name" label="计划名称" />
       <el-table-column label="时长" width="120">
         <template #default="{ row }">
-          <span>{{ row.durationDays === -1 ? '永久' : `${row.durationDays}天` }}</span>
+          <span>{{ planDuration(row) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="配置计费" width="150">
         <template #default="{ row }">
           <el-tag :type="getConfiguredPriceMode(row) === 'one_time' ? 'info' : 'warning'">
-            {{ getConfiguredPriceMode(row) === 'one_time' ? '一次性 price' : `每 ${row.durationDays || 30} 天续费` }}
+            {{ getConfiguredPriceMode(row) === 'one_time' ? '一次性 price' : `每 ${planDuration(row)}续费` }}
           </el-tag>
         </template>
       </el-table-column>
@@ -298,6 +298,12 @@ const formatPrice = (price: number, currencyCode: string): string => {
 
   const symbol = currencySymbols[currencyCode] || currencyCode
   return `${symbol}${price.toFixed(2)}`
+}
+
+const planDuration = (row: SubscriptionPlan) => {
+  if (row.planCode === 'store_premium_monthly') return '1 个月'
+  if (row.planCode === 'store_premium_yearly') return '1 年'
+  return row.durationDays === -1 ? '永久' : `${row.durationDays || 30} 天`
 }
 
 const getConfiguredPriceMode = (row: SubscriptionPlan): 'one_time' | 'recurring' => {
