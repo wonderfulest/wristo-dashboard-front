@@ -470,6 +470,9 @@
             <el-option label="Urgent" value="urgent" />
           </el-select>
         </el-form-item>
+        <el-form-item label="简短描述" prop="shortDescription">
+          <el-input v-model="form.shortDescription" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="选填，用于应用详情页和佳明商店描述模板" />
+        </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="ticketForm.description" type="textarea" rows="4" placeholder="请填写工单描述" />
         </el-form-item>
@@ -1056,6 +1059,7 @@ const form = ref({
   wechatEarlyRelease: false,
   lastGoLive: '',
   name: '',
+  shortDescription: '',
   description: '',
   price: 0,
   garminImageUrl: '',
@@ -1584,6 +1588,7 @@ const handleSubmit = async () => {
     }
     const res = await updateProduct(current.appId, {
       name: current.name,
+      shortDescription: current.shortDescription?.trim(),
       description: current.description,
       wechatAccess: current.wechatAccess,
       wechatEarlyRelease: current.wechatEarlyRelease,

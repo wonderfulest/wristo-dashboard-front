@@ -33,6 +33,7 @@ export interface Product {
   designId: string
   /** 名称与描述 */
   name: string
+  shortDescription?: string | null
   description: string
   /** 价格（后端 BigDecimal，对前端为 number） */
   price: number
