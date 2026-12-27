@@ -62,7 +62,7 @@ export const refreshReviewTime = (): Promise<ApiResponse<GlobalConfig>> => {
 
 export interface CatalogCacheSettings {
   version: number
-  seconds: Record<'latest' | 'popular' | 'likes' | 'category' | 'categories' | 'recommendations', number>
+  seconds: Record<'latest' | 'popular' | 'likes' | 'category' | 'categories' | 'recommendations' | 'detail' | 'images' | 'devices' | 'compatibility' | 'downloads' | 'ratings', number>
 }
 
 export const getCatalogCache = (): Promise<ApiResponse<CatalogCacheSettings>> =>
@@ -70,3 +70,15 @@ export const getCatalogCache = (): Promise<ApiResponse<CatalogCacheSettings>> =>
 
 export const saveCatalogCache = (settings: CatalogCacheSettings): Promise<ApiResponse<CatalogCacheSettings>> =>
   instance.post('/admin/config/catalog/cache', settings)
+
+export type CacheGroup = keyof CatalogCacheSettings['seconds']
+export type CacheMetrics = Partial<Record<CacheGroup, { hits: number; misses: number }>>
+
+export const getCacheMetrics = (): Promise<ApiResponse<CacheMetrics>> =>
+  instance.get('/admin/config/catalog/cache/metrics')
+
+export const clearCacheGroup = (group: CacheGroup): Promise<ApiResponse<boolean>> =>
+  instance.post('/admin/config/catalog/cache/clear/' + group)
+
+export const clearProductCache = (appId: string): Promise<ApiResponse<boolean>> =>
+  instance.post('/admin/config/catalog/cache/product/' + appId)

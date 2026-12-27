@@ -1,232 +1,1017 @@
 <template>
   <main v-loading="busy">
     <header>
-      <div><h2>首页推荐中心</h2><small>草稿 {{revision}} · 当前发布 {{history[0]?.version || '无'}} · {{status}}</small></div>
-      <div><el-button :disabled="!ready" @click="save(false)">保存草稿</el-button>
-        <el-button type="primary" :disabled="!ready" @click="save(true)">发布配置</el-button></div>
+      <div>
+        <div class="line">
+          <h2>首页推荐中心</h2>
+          <el-tag type="warning" round>草稿 V{{ revision }}</el-tag>
+          <el-tooltip
+            content="全部平台共用推荐规则。国际站与 iOS、国内站与小程序分别共用每日推荐。实际展示受机型、上架状态和安装链接限制。"
+          >
+            <el-icon><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </div>
+        <small>当前发布 {{ history[0]?.version || '无' }} · {{ status }}</small>
+      </div>
+      <div class="line">
+        <HomeCacheManager :clearing="clearingRails" @clear-home="clearRails" />
+        <el-button
+          :disabled="!ready"
+          :icon="View"
+          @click="() => { tab = 'preview'; preview() }"
+        >
+          预览草稿
+        </el-button>
+        <el-button :disabled="!ready" :icon="DocumentChecked" @click="save(false)">保存草稿</el-button>
+        <el-button type="primary" :disabled="!ready" @click="save(true)">发布配置</el-button>
+      </div>
     </header>
-    <p>选择「全部平台」可让 iOS、小程序和网站共用推荐规则。国际站与 iOS 共用每日推荐，国内站与小程序共用每日推荐。实际展示受机型、上架状态和安装链接限制。网站灰度版本标识为 web。</p>
-    <el-alert v-if="!ready" title="推荐服务未启用或读取失败，原首页继续工作" type="warning" :closable="false"/>
+    <el-alert v-if="!ready" title="推荐服务未启用或读取失败，原首页继续工作" type="warning" :closable="false" />
     <el-tabs v-else v-model="tab">
       <el-tab-pane label="推荐产品池" name="pool">
+        <p>
+          小程序首页命中灰度后，所有适用池中的产品按权重优先展示在最新上架、热门、免费和各分类的前 20
+          个候选中，横幅也优先展示池内产品。每日栏目仍按各自配置抽取。首页跨栏目去重，「查看全部」保持原排序。
+        </p>
         <div class="bar">
           <el-select v-model="pool" filterable allow-create default-first-option placeholder="选择或新建池">
-            <el-option v-for="p in pools" :key="p" :value="p"/>
+            <el-option v-for="p in pools" :key="p" :value="p" />
           </el-select>
-          <AppSearchSelect v-model="searchId" width="245px"/>
-          <el-button @click="add(String(searchId || ''))">加入</el-button>
-          <el-button @click="importBanners">复制两端原横幅到草稿</el-button>
+          <el-input v-model="query" clearable :prefix-icon="Search" placeholder="搜索池内名称或 App ID" />
+          <el-select v-model="channel" placeholder="不限平台" clearable>
+            <el-option v-for="(v, k) in platforms" :key="k" :value="k" :label="v" />
+          </el-select>
+          <el-select v-model="state" placeholder="全部状态" clearable style="width: 120px">
+            <el-option label="启用" value="on" />
+            <el-option label="暂停" value="off" />
+          </el-select>
+          <el-button
+            class="push"
+            :icon="CircleClose"
+            @click="() => { blockText = excluded; panel = '全局禁推' }"
+          >
+            全局禁推
+          </el-button>
+          <el-button type="primary" :icon="Plus" @click="panel = '添加应用'">添加应用</el-button>
         </div>
-        <div class="bar"><el-input v-model="ids" placeholder="批量输入 App ID，空格或逗号分隔" style="width:420px"/>
-          <el-button type="primary" @click="add(ids)">批量加入 {{pool}}</el-button>
-          <span>共 {{items.length}} 款</span></div>
-        <el-pagination v-if="items.length>50" v-model:current-page="page" :total="items.length" :page-size="50" layout="prev,pager,next"/>
-        <el-table :data="pageItems" row-key="appId" max-height="520">
-          <el-table-column label="应用" width="216" fixed><template #default="{row}">
-            <div class="identity">
-              <img v-if="details[row.appId]?.image" :src="details[row.appId].image" loading="lazy"/>
-              <div>{{row.appId}} · {{details[row.appId]?.name || (checked ? '未通过初筛' : '待核验')}}
-                <small v-if="details[row.appId]">{{details[row.appId].ios?'iOS 可用':'无有效商店链接'}} · {{details[row.appId].banner?'有横幅':'无横幅'}}</small>
+        <ListToolbar
+          :preferences="prefs"
+          title="应用"
+          :total="filtered.length"
+          :columns="columns"
+          :loading="checking"
+          :filters="{}"
+          :allow-save="false"
+          @refresh="refresh++"
+        >
+          <el-button
+            v-if="selected.length"
+            type="primary"
+            text
+            @click="() => { batch = {}; panel = '批量设置' }"
+          >
+            批量设置 ({{ selected.length }})
+          </el-button>
+          <el-button v-if="channel || state || query" text @click="resetFilters">清空筛选</el-button>
+        </ListToolbar>
+        <el-table
+          :data="pageItems"
+          :size="prefs.density"
+          row-key="appId"
+          max-height="max(380px,calc(100vh - 390px))"
+          @selection-change="selected = $event"
+          empty-text="暂无匹配应用"
+        >
+          <TableActionColumn>
+            <template #default="{ row }">
+              <el-button link type="primary" @click="edit(row)">编辑</el-button>
+              <el-popconfirm title="确认从当前池移出？" @confirm="cfg.entries = cfg.entries.filter((e) => e !== row)">
+                <template #reference><el-button link :icon="Delete" type="danger">移出</el-button></template>
+              </el-popconfirm>
+            </template>
+          </TableActionColumn>
+          <el-table-column type="selection" width="44" fixed />
+          <el-table-column label="应用名称 / ID" min-width="238" fixed>
+            <template #default="{ row }">
+              <div class="identity">
+                <img v-if="details[row.appId]?.image" :src="details[row.appId].image" loading="lazy" alt="" />
+                <div>
+                  <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (checked ? '未通过初筛' : '待核验') }}</button>
+                  <small>
+                    {{ row.appId }}
+                    <template v-if="details[row.appId]">
+                      · {{ details[row.appId].ios ? 'iOS 可用' : '无有效商店链接' }} ·
+                      {{ details[row.appId].banner ? '有横幅' : '无横幅' }}
+                    </template>
+                  </small>
+                </div>
               </div>
-            </div>
-          </template></el-table-column>
-          <el-table-column label="权重" width="120"><template #default="{row}"><el-input-number v-model="row.weight" :min="1" :max="100" controls-position="right"/></template></el-table-column>
-          <el-table-column label="平台" width="165"><template #default="{row}"><el-select v-model="row.platform"><el-option v-for="(v,k) in platforms" :key="k" :value="k" :label="v"/></el-select></template></el-table-column>
-          <el-table-column label="指定型号" width="195"><template #default="{row}"><el-select multiple collapse-tags filterable v-model="row.devices" placeholder="全部兼容型号"><el-option v-for="(v,k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)"/></el-select></template></el-table-column>
-          <el-table-column label="起止日期（含当天）" width="190"><template #default="{row}">
-            <el-date-picker v-for="field in ['start','end']" :key="field" :model-value="row[field]" @update:model-value="(v:string|null)=>row[field]=v || ''" value-format="YYYY-MM-DD" :placeholder="field==='start'?'不限开始':'不限结束'" style="width:165px"/>
-          </template></el-table-column>
-          <el-table-column label="冷却天数" width="115"><template #default="{row}"><el-input-number v-model="row.cooldown" :min="0" :max="7" controls-position="right"/></template></el-table-column>
-          <el-table-column label="风格 / 备注" width="165"><template #default="{row}"><el-input v-model="row.style" placeholder="风格"/><el-input v-model="row.note" placeholder="内部备注"/></template></el-table-column>
-          <el-table-column label="操作" width="126" fixed="right"><template #default="{row}"><el-switch v-model="row.paused" active-text="暂停"/><el-button link type="danger" @click="cfg.entries=cfg.entries.filter(e=>e!==row)">移出</el-button></template></el-table-column>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="visible('权重')" label="权重" width="112">
+            <template #default="{ row }">
+              <el-input-number v-model="row.weight" :min="1" :max="100" controls-position="right" />
+            </template>
+          </el-table-column>
+          <el-table-column v-if="visible('平台 / 型号')" label="平台 / 型号" min-width="155" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ platformLabel(row.platform) }}
+              <small>{{ modelNames(row.devices) }}</small>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="visible('推荐日期')" label="推荐日期" min-width="132">
+            <template #default="{ row }">
+              <template v-if="row.start || row.end">
+                {{ row.start || '不限开始' }}
+                <small>至 {{ row.end || '不限结束' }}</small>
+              </template>
+              <template v-else>长期有效</template>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="visible('冷却期')" label="冷却期" width="84">
+            <template #default="{ row }">{{ row.cooldown }} 天</template>
+          </el-table-column>
+          <el-table-column v-if="visible('风格 / 备注')" label="风格 / 备注" min-width="115" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-tag v-if="row.style">{{ row.style }}</el-tag>
+              <small>{{ row.note || (!row.style ? '—' : '') }}</small>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-switch v-model="row.paused" :active-value="false" :inactive-value="true" />
+              {{ row.paused ? '暂停' : '启用' }}
+            </template>
+          </el-table-column>
         </el-table>
-        <h3>全部 V2 栏目禁止推荐</h3>
-        <el-input type="textarea" v-model="excluded" placeholder="App ID 列表，不改变上架和搜索状态"/>
+        <footer>
+          <small>已选 {{ selected.length }} 款 · 池内共 {{ items.length }} 款</small>
+          <el-pagination
+            background
+            v-model:current-page="page"
+            :total="filtered.length"
+            :page-size="50"
+            layout="prev,pager,next"
+          />
+        </footer>
       </el-tab-pane>
       <el-tab-pane label="栏目与型号" name="sections">
+        <h3>栏目顺序</h3>
         <p>按顺序分配候选并去重。横幅只使用 HTTPS 图片。原有榜单与分类继续独立加载。</p>
-        <div class="bar" v-for="(s,i) in cfg.sections" :key="i">
-          <el-switch v-model="s.enabled"/>
-          <el-select v-model="s.key"><el-option v-for="(v,k) in titles" :key="k" :label="v" :value="k"/></el-select>
-          <el-select v-model="s.pool"><el-option label="自动 · 全部上架产品" value="@catalog"/><el-option v-for="p in pools" :key="p" :value="p"/></el-select>
-          <el-select v-model="s.platform"><el-option v-for="(v,k) in platforms" :key="k" :value="k" :label="v"/></el-select>
-          <el-input-number v-model="s.count" :min="1" :max="10"/>
-          <el-button :disabled="!i" @click="cfg.sections.splice(i-1,0,...cfg.sections.splice(i,1))">上移</el-button>
-          <el-button link type="danger" @click="cfg.sections.splice(i,1)">删除</el-button>
-        </div>
-        <el-button @click="cfg.sections.push(section('featured','官方精选'))">新增栏目</el-button>
+        <el-table :data="cfg.sections" empty-text="暂无配置">
+          <TableActionColumn>
+              <template #default="{ $index: i }">
+              <el-button :disabled="!i" @click="cfg.sections.splice(i - 1, 0, ...cfg.sections.splice(i, 1))">
+                上移
+              </el-button>
+              <el-button link type="danger" @click="cfg.sections.splice(i, 1)">删除</el-button>
+            </template>
+          </TableActionColumn>
+          <el-table-column type="index" width="50" />
+          <el-table-column label="启用" min-width="78">
+            <template #default="{ row: s }"><el-switch v-model="s.enabled" /></template>
+          </el-table-column>
+          <el-table-column label="栏目" min-width="148">
+            <template #default="{ row: s }">
+              <el-select v-model="s.key">
+                <el-option v-for="(v, k) in titles" :key="k" :label="v" :value="k" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="推荐产品池" min-width="190">
+            <template #default="{ row: s }">
+              <el-select v-model="s.pool">
+                <el-option label="自动 · 全部上架产品" value="@catalog" />
+                <el-option v-for="p in pools" :key="p" :value="p" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="平台" min-width="170">
+            <template #default="{ row: s }">
+              <el-select v-model="s.platform">
+                <el-option v-for="(v, k) in platforms" :key="k" :value="k" :label="v" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="展示数量" min-width="120">
+            <template #default="{ row: s }">
+              <el-input-number controls-position="right" v-model="s.count" :min="1" :max="10" />
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-button
+          type="primary"
+          plain
+          style="margin-top: 14px"
+          :icon="Plus"
+          @click="cfg.sections.push(section('featured', '官方精选'))"
+        >
+          新增栏目
+        </el-button>
         <h3>型号偏好</h3>
         <p>命中规则的池内产品提高抽取权重。指定型号优先于本行系列关键词，多条命中时倍数相乘。</p>
-        <div v-for="(r,i) in cfg.rules" :key="i" class="bar">
-          <el-select v-model="r.device" filterable><el-option v-for="(v,k) in models" :key="k" :value="Number(k)" :label="v || '按系列'"/></el-select>
-          <el-input v-model="r.series" style="width:175px" :disabled="!!r.device" placeholder="系列名，空为全局"/>
-          <el-select v-model="r.pool"><el-option v-for="p in pools" :key="p" :value="p"/></el-select>
-          <el-input-number v-model="r.boost" :min="1" :max="10"/> 倍
-          <el-button link type="danger" @click="cfg.rules.splice(i,1)">移除</el-button>
-        </div>
-        <el-button @click="cfg.rules.push({device:0,series:'',pool,boost:2})">添加规则</el-button>
+        <el-table :data="cfg.rules" empty-text="暂无配置">
+          <TableActionColumn>
+              <template #default="{ $index: i }">
+              <el-button link type="danger" @click="cfg.rules.splice(i, 1)">移除</el-button>
+            </template>
+          </TableActionColumn>
+          <el-table-column type="index" width="50" />
+          <el-table-column label="指定型号" min-width="185">
+            <template #default="{ row: r }">
+              <el-select v-model="r.device" filterable>
+                <el-option v-for="(v, k) in models" :key="k" :value="Number(k)" :label="v || '按系列'" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="系列关键词" min-width="200">
+            <template #default="{ row: r }">
+              <el-input v-model="r.series" :disabled="!!r.device" placeholder="系列名，空为全局" />
+            </template>
+          </el-table-column>
+          <el-table-column label="推荐产品池" min-width="185">
+            <template #default="{ row: r }">
+              <el-select v-model="r.pool"><el-option v-for="p in pools" :key="p" :value="p" /></el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="权重倍数" min-width="130">
+            <template #default="{ row: r }">
+              <el-input-number controls-position="right" v-model="r.boost" :min="1" :max="10" />
+              倍
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-button
+          type="primary"
+          plain
+          style="margin-top: 14px"
+          :icon="Plus"
+          @click="cfg.rules.push({ device: 0, series: '', pool, boost: 2 })"
+        >
+          添加规则
+        </el-button>
       </el-tab-pane>
       <el-tab-pane label="预览草稿" name="preview">
         <div class="bar">
-          <el-select v-model="platform"><el-option label="iOS / 国际站" value="ios"/><el-option label="小程序 / 国内站" value="wechat"/></el-select>
-          <el-select filterable v-model="device"><el-option v-for="(v,k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)"/></el-select>
-          <el-date-picker v-model="day" value-format="YYYY-MM-DD" :clearable="false"/>
+          <el-select v-model="platform">
+            <el-option label="iOS / 国际站" value="ios" />
+            <el-option label="小程序 / 国内站" value="wechat" />
+          </el-select>
+          <el-select filterable v-model="device">
+            <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
+          </el-select>
+          <el-date-picker v-model="day" value-format="YYYY-MM-DD" :clearable="false" />
           <el-button type="primary" @click="preview">生成预览</el-button>
         </div>
         <p>按主目录模拟，国内端还会按本地目录复核。对比使用已生成的历史快照。</p>
-        <template v-if="result">
-          <h3>初筛 {{result.eligible}} 款 · 入选 {{cards.length}} 款 · 与昨日重复 {{cards.filter(c=>result?.ages[c.appId]===1).length}} 款</h3>
+        <el-empty v-if="!result" description="选择平台、型号和日期后生成预览" />
+        <template v-else>
+          <div class="metrics">
+            <div>
+              <small>通过初筛</small>
+              <b>{{ result.eligible }}</b>
+            </div>
+            <div>
+              <small>本次入选</small>
+              <b>{{ cards.length }}</b>
+            </div>
+            <div>
+              <small>与昨日重复</small>
+              <b>{{ cards.filter((c) => result?.ages[c.appId] === 1).length }}</b>
+            </div>
+          </div>
           <section v-for="s in result.sections" :key="s.key">
-            <h3>{{titles[s.key]}}</h3>
-            <div class="grid"><div v-for="card in s.products" :key="card.appId">
-              <img :src="s.key==='banner'?card.bannerImageUrl:card.rawImageUrl || card.garminImageUrl || card.heroFile?.url"/>
-              <strong>{{card.name}}</strong><small>{{card.appId}} · {{reason(s.key,card.appId)}}</small>
-              <small>{{result.ages[card.appId] ? result.ages[card.appId]+' 天前入选' : '近七天未入选'}}</small>
-            </div></div>
+            <h3>{{ titles[s.key] }}</h3>
+            <div class="grid" :class="{ banner: s.key === 'banner' }">
+              <div v-for="card in s.products" :key="card.appId">
+                <img
+                  :src="
+                    s.key === 'banner'
+                      ? card.bannerImageUrl
+                      : card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
+                  "
+                />
+                <strong>{{ card.name }}</strong>
+                <small>{{ card.appId }} · {{ reason(s.key, card.appId) }}</small>
+                <small>{{ result.ages[card.appId] ? result.ages[card.appId] + ' 天前入选' : '近七天未入选' }}</small>
+              </div>
+            </div>
           </section>
         </template>
       </el-tab-pane>
       <el-tab-pane label="灰度与发布记录" name="release">
-        <el-alert type="info" :closable="false" title="只有发布后才生效。关闭总开关即可回退原首页。小程序需要同时开启国内同步。"/>
-        <div class="bar"><el-switch v-for="k in switchKeys" :key="k" v-model="cfg[k]" :active-text="switches[k]"/></div>
-        <el-form label-width="140px">
-          <el-form-item label="灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100"/></el-form-item>
-          <el-form-item label="仅指定型号"><el-select filterable multiple v-model="cfg.devices" placeholder="不限制"><el-option v-for="(v,k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)"/></el-select></el-form-item>
-          <el-form-item label="客户端版本"><el-select v-model="cfg.builds" filterable multiple allow-create default-first-option placeholder="输入精确版本后按回车，空为不限"/></el-form-item>
-          <el-form-item label="测试安装标识"><el-select v-model="cfg.testers" multiple filterable allow-create default-first-option placeholder="输入 cohort 后按回车，优先于灰度比例"/></el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          title="只有发布后才生效。关闭总开关即可回退原首页。小程序需要同时开启国内同步。"
+        />
+        <h3>发布开关</h3>
+        <div class="switches">
+          <label v-for="k in switchKeys" :key="k">
+            {{ switches[k] }}
+            <el-switch v-model="cfg[k]" />
+          </label>
+        </div>
+        <h3>灰度范围</h3>
+        <small>网站灰度版本标识为 web</small>
+        <el-form class="settings" label-position="top">
+          <el-form-item label="灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100" /></el-form-item>
+          <el-form-item label="仅指定型号">
+            <el-select filterable multiple v-model="cfg.devices" placeholder="不限制">
+              <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="客户端版本">
+            <el-select
+              v-model="cfg.builds"
+              filterable
+              multiple
+              allow-create
+              default-first-option
+              placeholder="输入精确版本后按回车，空为不限"
+            />
+          </el-form-item>
+          <el-form-item label="测试安装标识">
+            <el-select
+              v-model="cfg.testers"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              placeholder="输入 cohort 后按回车，优先于灰度比例"
+            />
+          </el-form-item>
         </el-form>
-        <el-table :data="history"><el-table-column label="版本" prop="version"/><el-table-column label="操作人" prop="author"/><el-table-column label="发布时间" prop="created"/>
-          <el-table-column label="操作"><template #default="{row}"><el-button link @click="save(true,row.version)">回滚并创建新版本</el-button></template></el-table-column>
+        <h3>发布记录</h3>
+        <el-table :data="history" empty-text="尚未发布">
+          <TableActionColumn>
+            <template #default="{ row }">
+              <el-button link @click="save(true, row.version)">回滚并创建新版本</el-button>
+            </template>
+          </TableActionColumn>
+          <el-table-column label="版本" prop="version" />
+          <el-table-column label="操作人" prop="author" />
+          <el-table-column label="发布时间" prop="created" />
         </el-table>
       </el-tab-pane>
       <el-tab-pane label="近七天效果" name="stats">
-        <el-table :data="stats"><el-table-column prop="appId" label="App ID"/><el-table-column prop="platform" label="平台"/><el-table-column prop="views" label="卡片曝光"/><el-table-column prop="clicks" label="点击"/>
-          <el-table-column label="点击率"><template #default="{row}">{{Number(row.views)?(100*row.clicks/row.views).toFixed(1)+'%':'—'}}</template></el-table-column>
+        <div class="bar">
+          <el-input v-model="statsQuery" placeholder="搜索 App ID" clearable :prefix-icon="Search" />
+          <el-select v-model="statsPlatform" clearable placeholder="全部平台">
+            <el-option v-for="p in new Set(stats.map((s) => s.platform))" :key="p" :value="p" :label="p" />
+          </el-select>
+          <small>按曝光量取前 100 条，以下合计仅统计筛选结果</small>
+        </div>
+        <div class="metrics">
+          <div>
+            <small>卡片曝光</small>
+            <b>{{ totalViews.toLocaleString() }}</b>
+          </div>
+          <div>
+            <small>点击</small>
+            <b>{{ totalClicks.toLocaleString() }}</b>
+          </div>
+          <div>
+            <small>点击率</small>
+            <b>{{ totalViews ? ((100 * totalClicks) / totalViews).toFixed(1) + '%' : '—' }}</b>
+          </div>
+        </div>
+        <el-table :data="report" max-height="550" empty-text="暂无匹配的效果数据">
+          <el-table-column prop="appId" label="App ID" min-width="115" />
+          <el-table-column prop="platform" label="平台" min-width="105" />
+          <el-table-column sortable prop="views" label="卡片曝光" min-width="122" />
+          <el-table-column sortable prop="clicks" label="点击" min-width="98" />
+          <el-table-column sortable prop="rate" label="点击率" min-width="108">
+            <template #default="{ row }">{{ row.rate == null ? '—' : row.rate.toFixed(1) + '%' }}</template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
     </el-tabs>
+    <el-drawer :model-value="!!panel" :title="panel" size="min(440px,100%)" @close="panel = ''">
+      <template v-if="panel === '添加应用'">
+        <h3>加入「{{ pool }}」</h3>
+        <AppSearchSelect v-model="searchId" width="100%" />
+        <el-button type="primary" :disabled="!searchId" @click="add(String(searchId))">加入</el-button>
+        <el-divider />
+        <h3>批量添加</h3>
+        <el-input type="textarea" v-model="ids" :rows="6" placeholder="批量输入 App ID，空格或逗号分隔" />
+        <el-button type="primary" @click="add(ids)">批量加入 {{ pool }}</el-button>
+        <el-divider />
+        <el-button :disabled="busy" @click="importBanners">复制两端原横幅到草稿</el-button>
+      </template>
+      <template v-else-if="panel === '全局禁推'">
+        <p>全部 V2 栏目禁止推荐，不改变上架和搜索状态。</p>
+        <el-input type="textarea" :rows="8" v-model="blockText" placeholder="App ID 列表，空格或逗号分隔" />
+      </template>
+      <el-form v-else-if="panel === '批量设置'" label-position="top">
+        <h3>已选 {{ selected.length }} 款</h3>
+        <p>仅更新填写的字段。</p>
+        <el-form-item label="权重">
+          <el-input-number v-model="batch.weight" :min="1" :max="100" placeholder="不修改" />
+        </el-form-item>
+        <el-form-item label="平台">
+          <el-select v-model="batch.platform" clearable placeholder="不修改">
+            <el-option v-for="(v, k) in platforms" :key="k" :value="k" :label="v" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <el-form v-else-if="panel === '编辑应用'" label-position="top">
+        <h3>{{ details[form.appId]?.name }} · {{ form.appId }}</h3>
+        <el-form-item label="权重"><el-input-number v-model="form.weight" :min="1" :max="100" /></el-form-item>
+        <el-form-item label="平台">
+          <el-select v-model="form.platform">
+            <el-option v-for="(v, k) in platforms" :key="k" :value="k" :label="v" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="指定型号">
+          <el-select multiple filterable v-model="form.devices" placeholder="全部兼容型号">
+            <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="起止日期（含当天）">
+          <div class="dates">
+            <el-date-picker
+              v-for="field in dateFields"
+              :key="field"
+              :model-value="form[field]"
+              @update:model-value="(v: string | null) => (form[field] = v || '')"
+              value-format="YYYY-MM-DD"
+              :placeholder="field === 'start' ? '不限开始' : '不限结束'"
+            />
+          </div>
+        </el-form-item>
+        <el-form-item label="冷却天数"><el-input-number v-model="form.cooldown" :min="0" :max="7" /></el-form-item>
+        <el-form-item label="风格"><el-input v-model="form.style" /></el-form-item>
+        <el-form-item label="内部备注"><el-input type="textarea" v-model="form.note" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="panel = ''">关闭</el-button>
+        <el-button v-if="panel !== '添加应用'" type="primary" @click="apply">应用到草稿</el-button>
+      </template>
+    </el-drawer>
   </main>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import HomeCacheManager from './HomeCacheManager.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
+import ListToolbar from '@/components/common/ListToolbar.vue'
+import { useListView } from '@/composables/useListView'
+import { Search, Plus, View, DocumentChecked, Delete, CircleClose, QuestionFilled } from '@element-plus/icons-vue'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import instance from '@/config/axios'
 import type { ApiResponse } from '@/types/api'
 
 const endpoint = '/admin/home-v2'
-const platforms = {all:'全部平台',ios:'iOS / 国际站',wechat:'小程序 / 国内站'}
-const titles:Record<string,string> = {featured:'今日精选',discover:'值得发现',banner:'横幅'}
-const switches = {enabled:'总开关',generate:'生成快照',ios:'iOS / 国际站',wechat:'小程序 / 国内站',sync:'国内同步',metrics:'效果统计'}
-const switchKeys = Object.keys(switches) as (keyof typeof switches)[]
-const section = (key:string,pool:string,platform='all') => ({key,pool,platform,count:key==='banner'?5:10,enabled:true})
-const entry = (appId:number,pool:string,platform='all') => ({appId,pool,platform,devices:[] as number[],weight:60,cooldown:2,start:'',end:'',style:'',note:'',paused:false})
-const cfg = ref({
-  enabled:false,generate:false,ios:false,wechat:false,sync:false,metrics:false,percent:0,
-  devices:[] as number[], builds:[] as string[],testers:[] as string[],excluded:[] as number[],
-  rules:[] as {device:number;series:string;pool:string;boost:number}[],
-  entries:[] as ReturnType<typeof entry>[],
-  sections:[section('featured','官方精选'),section('discover','@catalog')]
-})
-type State = {revision:number;draft:typeof cfg.value;models:Record<string,string>;history:{version:number}[];status:string;stats:object[]}
-type Card = {appId:number;name:string;rawImageUrl?:string;garminImageUrl?:string;bannerImageUrl?:string;heroFile?:{url?:string}}
-type Preview = {sections:{key:string;products:Card[]}[];ages:Record<number,number>;eligible:number}
-const ready=ref(false),busy=ref(false),revision=ref(0),status=ref('未读取')
-const history=ref<State['history']>([]),models=ref<State['models']>({}),stats=ref<object[]>([])
-const tab=ref('pool'),pool=ref('官方精选'),searchId=ref<number>(),ids=ref(String(useRoute().query.ids || ''))
-const pools=computed(()=>[...new Set(['官方精选','重点推广','潜力新品','iOS 横幅','微信横幅',...cfg.value.entries.map(e=>e.pool)])])
-const items=computed(()=>cfg.value.entries.filter(e=>e.pool===pool.value))
-type Detail={name:string;image:string;ios:boolean;banner:boolean}
-const page=ref(1),checked=ref(false),details=ref<Record<number,Detail>>({})
-const pageItems=computed(()=>items.value.slice((page.value-1)*50,page.value*50))
-watch(pool,()=>{page.value=1})
-watch(()=>items.value.length,n=>{page.value=Math.min(page.value,Math.max(1,Math.ceil(n/50)))})
-let lookup=0
-watch(()=>pageItems.value.map(e=>e.appId),async appIds=>{
-  const ticket=++lookup
-  details.value={}; checked.value=false
-  if(!appIds.length)return
+const clearingRails = ref(false)
+async function clearRails() {
+  clearingRails.value = true
   try {
-    const response=data<Record<number,Detail>>(await instance.post(endpoint+'/cards',appIds))
-    if(ticket===lookup){details.value=response;checked.value=true}
-  } catch { if(ticket===lookup) ElMessage.warning('应用初筛暂不可用，请使用预览复核') }
-})
-const excluded=ref('')
-const day=ref(new Date(Date.now()+28800000).toISOString().slice(0,10)),device=ref(0),platform=ref('ios'),result=ref<Preview>()
-const cards=computed(()=>result.value?.sections.flatMap(s=>s.products) || [])
-watch([day,device,platform,cfg,excluded],()=>{result.value=undefined},{deep:true})
-function reason(key:string,appId:number){
-  const source=cfg.value.sections.find(s=>s.key===key && ['all',platform.value].includes(s.platform))?.pool
-  const item=cfg.value.entries.find(e=>e.pool===source && e.appId===appId)
-  return item ? item.pool+' · 权重 '+item.weight : '自动抽取'
+    data<boolean>(await instance.post(endpoint + '/clear-rails'))
+    ElMessage.success('已清空 iOS 和小程序所有机型的首页列表缓存，下次访问时自动重建')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '清理失败，请重试')
+  } finally {
+    clearingRails.value = false
+  }
 }
-function parse(raw:string) {
-  const list=raw.split(/[，,\s]+/).filter(Boolean).map(Number)
-  if(list.some(id=>!Number.isSafeInteger(id)||id<=0)) throw Error('请输入有效 App ID')
+const platforms = { all: '全部平台', ios: 'iOS / 国际站', wechat: '小程序 / 国内站' }
+const titles: Record<string, string> = { featured: '今日精选', discover: '值得发现', banner: '横幅' }
+const switches = {
+  enabled: '总开关',
+  generate: '生成快照',
+  ios: 'iOS / 国际站',
+  wechat: '小程序 / 国内站',
+  sync: '国内同步',
+  metrics: '效果统计',
+}
+const switchKeys = Object.keys(switches) as (keyof typeof switches)[]
+const section = (key: string, pool: string, platform = 'all') => ({
+  key,
+  pool,
+  platform,
+  count: key === 'banner' ? 5 : 10,
+  enabled: true,
+})
+const entry = (appId: number, pool: string, platform = 'all') => ({
+  appId,
+  pool,
+  platform,
+  devices: [] as number[],
+  weight: 60,
+  cooldown: 2,
+  start: '',
+  end: '',
+  style: '',
+  note: '',
+  paused: false,
+})
+const cfg = ref({
+  enabled: false,
+  generate: false,
+  ios: false,
+  wechat: false,
+  sync: false,
+  metrics: false,
+  percent: 0,
+  devices: [] as number[],
+  builds: [] as string[],
+  testers: [] as string[],
+  excluded: [] as number[],
+  rules: [] as { device: number; series: string; pool: string; boost: number }[],
+  entries: [] as ReturnType<typeof entry>[],
+  sections: [section('featured', '官方精选'), section('discover', '@catalog')],
+})
+type Stat = { appId: number; platform: string; views: number; clicks: number }
+type State = {
+  revision: number
+  draft: typeof cfg.value
+  models: Record<string, string>
+  history: { version: number }[]
+  status: string
+  stats: Stat[]
+}
+type Card = {
+  appId: number
+  name: string
+  rawImageUrl?: string
+  garminImageUrl?: string
+  bannerImageUrl?: string
+  heroFile?: { url?: string }
+}
+type Preview = { sections: { key: string; products: Card[] }[]; ages: Record<number, number>; eligible: number }
+const ready = ref(false),
+  busy = ref(false),
+  revision = ref(0),
+  status = ref('未读取')
+const history = ref<State['history']>([]),
+  models = ref<State['models']>({}),
+  stats = ref<Stat[]>([])
+const tab = ref('pool'),
+  pool = ref('官方精选'),
+  searchId = ref<number>(),
+  ids = ref(String(useRoute().query.ids || ''))
+const pools = computed(() => [
+  ...new Set(['官方精选', '重点推广', '潜力新品', 'iOS 横幅', '微信横幅', ...cfg.value.entries.map((e) => e.pool)]),
+])
+const items = computed(() => cfg.value.entries.filter((e) => e.pool === pool.value))
+type Detail = { name: string; image: string; ios: boolean; banner: boolean }
+const page = ref(1),
+  checked = ref(false),
+  details = ref<Record<number, Detail>>({})
+type Entry = ReturnType<typeof entry>
+const { prefs, columns, visible } = useListView('home-v2', ['权重', '平台 / 型号', '推荐日期', '冷却期', '风格 / 备注'])
+const query = ref(''),
+  channel = ref(''),
+  state = ref(''),
+  refresh = ref(0),
+  checking = ref(false)
+const panel = ref(''),
+  blockText = ref(''),
+  selected = ref<Entry[]>([]),
+  form = ref(entry(0, '')),
+  batch = ref<Partial<Entry>>({})
+const dateFields = ['start', 'end'] as const
+function platformLabel(key: string) {
+  return platforms[key as keyof typeof platforms] || key
+}
+function modelNames(devices: number[]) {
+  return devices?.length ? devices.map((id) => models.value[id] || id).join('、') : '全部兼容型号'
+}
+function edit(row: Entry) {
+  form.value = { ...row, devices: [...(row.devices || [])] }
+  panel.value = '编辑应用'
+}
+function apply() {
+  if (panel.value === '全局禁推') {
+    try {
+      excluded.value = parse(blockText.value).join(', ')
+    } catch (e) {
+      ElMessage.error((e as Error).message)
+      return
+    }
+  } else if (panel.value === '批量设置') {
+    for (const row of selected.value) {
+      if (batch.value.weight != null) row.weight = batch.value.weight
+      if (batch.value.platform) row.platform = batch.value.platform
+    }
+  } else {
+    const row = items.value.find((e) => e.appId === form.value.appId)
+    if (form.value.end && form.value.start > form.value.end) {
+      ElMessage.warning('结束日期不能早于开始日期')
+      return
+    }
+    if (row) Object.assign(row, form.value)
+  }
+  panel.value = ''
+}
+function resetFilters() {
+  query.value = ''
+  channel.value = ''
+  state.value = ''
+}
+const filtered = computed(() =>
+  items.value.filter(
+    (e) =>
+      (!channel.value || channel.value === e.platform) &&
+      (!state.value || e.paused === (state.value === 'off')) &&
+      (String(e.appId) + ' ' + (details.value[e.appId]?.name || ''))
+        .toLowerCase()
+        .includes(query.value.trim().toLowerCase()),
+  ),
+)
+const pageItems = computed(() => filtered.value.slice((page.value - 1) * 50, page.value * 50))
+watch(pool, resetFilters)
+watch([pool, query, channel, state], () => {
+  page.value = 1
+})
+watch(
+  () => filtered.value.length,
+  (n) => {
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(n / 50)))
+  },
+)
+watch([() => items.value.map((e) => e.appId).join(','), refresh], async (_, __, onCleanup) => {
+  let stale = false
+  onCleanup(() => {
+    stale = true
+  })
+  const appIds = items.value.map((e) => e.appId)
+  checking.value = true
+  checked.value = false
+  const next: Record<number, Detail> = {}
+  try {
+    for (let i = 0; i < appIds.length; i += 250) {
+      Object.assign(
+        next,
+        data<Record<number, Detail>>(await instance.post(endpoint + '/cards', appIds.slice(i, i + 250))),
+      )
+      if (stale) return
+    }
+    details.value = next
+    checked.value = true
+  } catch {
+    if (!stale) ElMessage.warning('应用初筛暂不可用，名称搜索可能不完整，请使用预览复核')
+  } finally {
+    if (!stale) checking.value = false
+  }
+})
+const statsQuery = ref(''),
+  statsPlatform = ref('')
+const report = computed(() =>
+  stats.value
+    .filter(
+      (s) =>
+        (!statsPlatform.value || s.platform === statsPlatform.value) &&
+        String(s.appId).includes(statsQuery.value.trim()),
+    )
+    .map((s) => ({
+      ...s,
+      views: Number(s.views),
+      clicks: Number(s.clicks),
+      rate: Number(s.views) ? (100 * Number(s.clicks)) / Number(s.views) : null,
+    })),
+)
+const totalViews = computed(() => report.value.reduce((a, r) => a + r.views, 0))
+const totalClicks = computed(() => report.value.reduce((a, r) => a + r.clicks, 0))
+const excluded = ref('')
+const day = ref(new Date(Date.now() + 28800000).toISOString().slice(0, 10)),
+  device = ref(0),
+  platform = ref('ios'),
+  result = ref<Preview>()
+const cards = computed(() => result.value?.sections.flatMap((s) => s.products) || [])
+watch(
+  [day, device, platform, cfg, excluded],
+  () => {
+    result.value = undefined
+  },
+  { deep: true },
+)
+function reason(key: string, appId: number) {
+  const source = cfg.value.sections.find((s) => s.key === key && ['all', platform.value].includes(s.platform))?.pool
+  const item = cfg.value.entries.find((e) => e.pool === source && e.appId === appId)
+  return item ? item.pool + ' · 权重 ' + item.weight : '自动抽取'
+}
+function parse(raw: string) {
+  const list = raw
+    .split(/[，,\s]+/)
+    .filter(Boolean)
+    .map(Number)
+  if (list.some((id) => !Number.isSafeInteger(id) || id <= 0)) throw Error('请输入有效 App ID')
   return [...new Set(list)]
 }
-function add(raw:string){
+function add(raw: string) {
   try {
-    const values=parse(raw)
-    if(!pool.value.trim() || pool.value==='@catalog' || !values.length) throw Error('请选择池并输入应用')
-    const existing=new Set(items.value.map(e=>e.appId))
-    cfg.value.entries.push(...values.filter(id=>!existing.has(id)).map(id=>entry(id,pool.value)))
-    ids.value=''; searchId.value=undefined
-  } catch(e){ ElMessage.error((e as Error).message) }
+    const values = parse(raw)
+    if (!pool.value.trim() || pool.value === '@catalog' || !values.length) throw Error('请选择池并输入应用')
+    const existing = new Set(items.value.map((e) => e.appId))
+    cfg.value.entries.push(...values.filter((id) => !existing.has(id)).map((id) => entry(id, pool.value)))
+    const count = items.value.length - existing.size
+    if (!count) {
+      ElMessage.info('应用已在当前池中')
+      return
+    }
+    ids.value = ''
+    searchId.value = undefined
+    panel.value = ''
+    resetFilters()
+    ElMessage.success('已加入 ' + count + ' 款应用')
+  } catch (e) {
+    ElMessage.error((e as Error).message)
+  }
 }
-function data<T>(res:ApiResponse<T>):T {
-  if(res.code!==0 || res.data==null) throw Error(res.msg || '请求失败')
+function data<T>(res: ApiResponse<T>): T {
+  if (res.code !== 0 || res.data == null) throw Error(res.msg || '请求失败')
   return res.data
 }
-async function run(fn:()=>Promise<void>){
-  busy.value=true
-  try { await fn() } catch(e) { ElMessage.error((e as Error).message || '请求失败') }
-  finally { busy.value=false }
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await fn()
+  } catch (e) {
+    ElMessage.error((e as Error).message || '请求失败')
+  } finally {
+    busy.value = false
+  }
 }
-async function load(){
-  const state=data<State>(await instance.get(endpoint))
-  Object.assign(cfg.value,state.draft)
-  excluded.value=cfg.value.excluded.join(', ')
-  revision.value=state.revision; models.value=state.models; history.value=state.history
-  status.value=state.status; stats.value=state.stats; ready.value=true
+async function load() {
+  const state = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
+  Object.assign(cfg.value, state.draft)
+  excluded.value = cfg.value.excluded.join(', ')
+  revision.value = state.revision
+  models.value = state.models
+  history.value = state.history
+  status.value = state.status
+  stats.value = state.stats
+  ready.value = true
 }
-function importBanners(){
-  return run(async()=>{
-    for(const [name,channel,path] of [['iOS 横幅','ios','ios-home-recommendations'],['微信横幅','wechat','wechat-home-banners']]){
-      const source=data<{appIds?:number[]}>(await instance.get('/admin/website/'+path))
-      for(const id of source.appIds || []) if(!cfg.value.entries.some(e=>e.pool===name && e.appId===id))
-        cfg.value.entries.push(entry(id,name,channel))
-      if(!cfg.value.sections.some(s=>s.key==='banner' && [channel,'all'].includes(s.platform)))
-        cfg.value.sections.unshift({...section('banner',name,channel),enabled:false})
+function importBanners() {
+  return run(async () => {
+    for (const [name, channel, path] of [
+      ['iOS 横幅', 'ios', 'ios-home-recommendations'],
+      ['微信横幅', 'wechat', 'wechat-home-banners'],
+    ]) {
+      const source = data<{ appIds?: number[] }>(await instance.get('/admin/website/' + path))
+      for (const id of source.appIds || [])
+        if (!cfg.value.entries.some((e) => e.pool === name && e.appId === id))
+          cfg.value.entries.push(entry(id, name, channel))
+      if (!cfg.value.sections.some((s) => s.key === 'banner' && [channel, 'all'].includes(s.platform)))
+        cfg.value.sections.unshift({ ...section('banner', name, channel), enabled: false })
     }
     ElMessage.success('已复制到草稿，请在栏目中按需开启')
   })
 }
-function body(){return {...cfg.value,excluded:parse(excluded.value)}}
-function preview(){
-  return run(async()=>{ result.value=data<Preview>(await instance.post(endpoint+'/preview',body(),{params:{device:device.value,platform:platform.value,day:day.value}})) })
+function body() {
+  return { ...cfg.value, excluded: parse(excluded.value) }
 }
-async function save(publish:boolean,restore=0){
-  if(publish && !await ElMessageBox.confirm(restore?'将覆盖草稿并重新发布版本 '+restore:'确认发布当前草稿及灰度开关？','发布推荐配置',{type:'warning'}).then(()=>true).catch(()=>false)) return
-  await run(async()=>{
-    data<number>(await instance.put(endpoint,restore?cfg.value:body(),{params:{revision:revision.value,publish,restore}}))
-    await load()
-    ElMessage.success(publish?'已发布，等待生成快照':'草稿已保存')
+function preview() {
+  return run(async () => {
+    result.value = data<Preview>(
+      await instance.post(endpoint + '/preview', body(), {
+        params: { device: device.value, platform: platform.value, day: day.value },
+      }),
+    )
   })
 }
-onMounted(()=>run(load))
+async function save(publish: boolean, restore = 0) {
+  if (
+    publish &&
+    !(await ElMessageBox.confirm(
+      restore ? '将覆盖草稿并重新发布版本 ' + restore : '确认发布当前草稿及灰度开关？',
+      '发布推荐配置',
+      { type: 'warning' },
+    )
+      .then(() => true)
+      .catch(() => false))
+  )
+    return
+  await run(async () => {
+    try {
+      revision.value = data<number>(
+        await instance.put(endpoint, restore ? cfg.value : body(), {
+          params: { revision: revision.value, publish, restore },
+        }),
+      )
+    } catch (e) {
+      if ((e as ApiResponse<unknown>)?.code !== 409) throw e
+      const latest = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
+      const local = body()
+      const changed = (Object.keys(local) as (keyof typeof local)[]).filter(
+        (key) => JSON.stringify(local[key]) !== JSON.stringify(latest.draft[key]),
+      )
+      const reload = await ElMessageBox.confirm(
+        `本页基于草稿 ${revision.value}，最新草稿为 ${latest.revision}。差异字段为 ${changed.join('、') || '无'}。载入最新草稿会丢弃本页编辑。`,
+        '草稿版本冲突',
+        {
+          type: 'warning',
+          confirmButtonText: '放弃编辑并载入最新',
+          cancelButtonText: '保留本页编辑',
+          autofocus: false,
+        },
+      )
+        .then(() => true)
+        .catch(() => false)
+      if (reload) await load()
+      return
+    }
+    try {
+      await load()
+    } catch {
+      if (restore) ready.value = false
+      ElMessage.warning((publish ? '已发布' : '已保存') + '，但读取最新配置失败，请刷新页面')
+      return
+    }
+    ElMessage.success(publish ? '已发布，等待生成快照' : '草稿已保存')
+  })
+}
+onMounted(async () => {
+  await run(load)
+  if (ready.value && ids.value) panel.value = '添加应用'
+})
 </script>
 <style scoped>
-.identity{display:flex;align-items:center;gap:8px}.identity img{width:46px;height:46px;object-fit:contain}
-main{padding:22px;background:var(--el-bg-color);border-radius:12px}
-header,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:18px}
-header{justify-content:space-between}
-h2{margin:0 0 6px}
-small,p{display:block;color:var(--el-text-color-secondary);line-height:1.7}
-.bar .el-select{width:180px}
-.el-table .el-input-number{width:94px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px}
-.grid img{display:block;width:100%;height:130px;object-fit:contain;margin-bottom:8px}
+main {
+  min-width: 0;
+  color: var(--el-text-color-primary);
+}
+header,
+footer,
+.bar,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  justify-content: space-between;
+}
+header,
+.bar {
+  margin-bottom: 18px;
+}
+footer {
+  margin-top: 16px;
+}
+h2,
+h3 {
+  margin: 0;
+}
+h2 {
+  font-size: 24px;
+}
+h3 {
+  font-size: 16px;
+  margin: 16px 0;
+}
+small,
+p {
+  display: block;
+  color: var(--el-text-color-secondary);
+  line-height: 1.7;
+}
+header small {
+  margin-top: 5px;
+}
+.el-tabs {
+  padding: 0 22px 20px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
+}
+:deep(.el-tabs__item) {
+  height: 54px;
+}
+:deep(.el-tabs__nav-wrap:after) {
+  height: 1px;
+}
+:deep(.el-tabs__header) {
+  margin-bottom: 20px;
+}
+.bar .el-select {
+  width: 160px;
+}
+.bar > .el-input {
+  width: 225px;
+}
+.bar .el-button + .el-button,
+.line .el-button + .el-button {
+  margin-left: 0;
+}
+.push {
+  margin-left: auto;
+}
+.app-name {
+  padding: 0;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.app-name:hover {color: var(--el-color-primary)}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.identity img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.identity small {
+  font-size: 12px;
+}
+.el-table {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-header-text-color: var(--el-text-color-regular);
+}
+.el-table .el-input-number {
+  width: 86px;
+}
+.dates,
+.settings,
+.metrics,
+.switches,
+.grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dates,
+.dates :deep(.el-date-editor) {
+  width: 100%;
+}
+.settings,
+.switches,
+.metrics {
+  margin: 20px 0;
+}
+.settings {
+  column-gap: 24px;
+  row-gap: 0;
+}
+.switches,
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+}
+.switches label,
+.metrics div,
+.grid > div {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--el-fill-color-lighter);
+  overflow-wrap: anywhere;
+}
+.switches label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.metrics b {
+  display: block;
+  font-size: 22px;
+  margin-top: 5px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+.grid.banner {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.grid img {
+  display: block;
+  width: 100%;
+  height: 130px;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+:deep(.el-drawer__body) > .el-button {
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .settings,
+  .dates {
+    grid-template-columns: 1fr;
+  }
+  .el-tabs {
+    padding: 0 10px 14px;
+  }
+  .push {
+    margin-left: 0;
+  }
+  .bar > .el-input,
+  .bar .el-select {
+    max-width: 100%;
+  }
+}
 </style>
