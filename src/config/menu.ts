@@ -724,12 +724,18 @@ export const topMenus: TopMenuGroup[] = [
         ],
       },
       {
-        key: 'ios-operations',
-        title: 'iOS',
+        key: 'shared-home',
+        title: '跨平台推荐',
         children: [
           {
             key: 'daily-home', title: '首页推荐中心', icon: 'Star', path: '/website/home-v2',
           },
+        ],
+      },
+      {
+        key: 'ios-operations',
+        title: 'iOS',
+        children: [
           {
             key: 'ios-home-recommendations',
             title: 'iOS 首页 Banner',

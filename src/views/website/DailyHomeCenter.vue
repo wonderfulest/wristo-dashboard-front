@@ -5,6 +5,7 @@
       <div><el-button :disabled="!ready" @click="save(false)">保存草稿</el-button>
         <el-button type="primary" :disabled="!ready" @click="save(true)">发布配置</el-button></div>
     </header>
+    <p>选择「全部平台」可让 iOS、小程序和网站共用推荐规则。国际站与 iOS 共用每日推荐，国内站与小程序共用每日推荐。实际展示受机型、上架状态和安装链接限制。网站灰度版本标识为 web。</p>
     <el-alert v-if="!ready" title="推荐服务未启用或读取失败，原首页继续工作" type="warning" :closable="false"/>
     <el-tabs v-else v-model="tab">
       <el-tab-pane label="推荐产品池" name="pool">
@@ -30,7 +31,7 @@
             </div>
           </template></el-table-column>
           <el-table-column label="权重" width="120"><template #default="{row}"><el-input-number v-model="row.weight" :min="1" :max="100" controls-position="right"/></template></el-table-column>
-          <el-table-column label="平台" width="125"><template #default="{row}"><el-select v-model="row.platform"><el-option v-for="(v,k) in platforms" :key="k" :value="k" :label="v"/></el-select></template></el-table-column>
+          <el-table-column label="平台" width="165"><template #default="{row}"><el-select v-model="row.platform"><el-option v-for="(v,k) in platforms" :key="k" :value="k" :label="v"/></el-select></template></el-table-column>
           <el-table-column label="指定型号" width="195"><template #default="{row}"><el-select multiple collapse-tags filterable v-model="row.devices" placeholder="全部兼容型号"><el-option v-for="(v,k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)"/></el-select></template></el-table-column>
           <el-table-column label="起止日期（含当天）" width="190"><template #default="{row}">
             <el-date-picker v-for="field in ['start','end']" :key="field" :model-value="row[field]" @update:model-value="(v:string|null)=>row[field]=v || ''" value-format="YYYY-MM-DD" :placeholder="field==='start'?'不限开始':'不限结束'" style="width:165px"/>
@@ -67,7 +68,7 @@
       </el-tab-pane>
       <el-tab-pane label="预览草稿" name="preview">
         <div class="bar">
-          <el-select v-model="platform"><el-option label="iOS" value="ios"/><el-option label="微信小程序" value="wechat"/></el-select>
+          <el-select v-model="platform"><el-option label="iOS / 国际站" value="ios"/><el-option label="小程序 / 国内站" value="wechat"/></el-select>
           <el-select filterable v-model="device"><el-option v-for="(v,k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)"/></el-select>
           <el-date-picker v-model="day" value-format="YYYY-MM-DD" :clearable="false"/>
           <el-button type="primary" @click="preview">生成预览</el-button>
@@ -116,9 +117,9 @@ import instance from '@/config/axios'
 import type { ApiResponse } from '@/types/api'
 
 const endpoint = '/admin/home-v2'
-const platforms = {all:'全部',ios:'iOS',wechat:'微信小程序'}
+const platforms = {all:'全部平台',ios:'iOS / 国际站',wechat:'小程序 / 国内站'}
 const titles:Record<string,string> = {featured:'今日精选',discover:'值得发现',banner:'横幅'}
-const switches = {enabled:'总开关',generate:'生成快照',ios:'iOS',wechat:'小程序',sync:'国内同步',metrics:'效果统计'}
+const switches = {enabled:'总开关',generate:'生成快照',ios:'iOS / 国际站',wechat:'小程序 / 国内站',sync:'国内同步',metrics:'效果统计'}
 const switchKeys = Object.keys(switches) as (keyof typeof switches)[]
 const section = (key:string,pool:string,platform='all') => ({key,pool,platform,count:key==='banner'?5:10,enabled:true})
 const entry = (appId:number,pool:string,platform='all') => ({appId,pool,platform,devices:[] as number[],weight:60,cooldown:2,start:'',end:'',style:'',note:'',paused:false})
