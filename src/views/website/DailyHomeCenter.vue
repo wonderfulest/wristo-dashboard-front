@@ -30,8 +30,7 @@
     <el-tabs v-else v-model="tab">
       <el-tab-pane label="推荐产品池" name="pool">
         <p>
-          小程序首页命中灰度后，所有适用池中的产品按权重优先展示在最新上架、热门、免费和各分类的前 20
-          个候选中，横幅也优先展示池内产品。每日栏目仍按各自配置抽取。首页跨栏目去重，「查看全部」保持原排序。
+          小程序首页按「发布与记录」中的推荐池占比分配每个栏目的位置。每日指定池栏目从指定池选品，自动栏目使用所有适用池。点击「查看更多」后保持原排序。
         </p>
         <div class="bar">
           <el-select v-model="pool" filterable allow-create default-first-option placeholder="选择或新建池">
@@ -85,7 +84,12 @@
           <TableActionColumn>
             <template #default="{ row }">
               <el-button link type="primary" @click="edit(row)">编辑</el-button>
-              <el-popconfirm title="确认从当前池移出？" @confirm="cfg.entries = cfg.entries.filter((e) => e !== row)">
+              <el-popconfirm
+                width="290"
+                title="从当前池移出并保存整份草稿？其他修改也会一起保存，发布后才生效。"
+                confirm-button-text="移出并保存"
+                @confirm="save(false, 0, row)"
+              >
                 <template #reference><el-button link :icon="Delete" type="danger">移出</el-button></template>
               </el-popconfirm>
             </template>
@@ -302,7 +306,7 @@
           </section>
         </template>
       </el-tab-pane>
-      <el-tab-pane label="灰度与发布记录" name="release">
+      <el-tab-pane label="发布与记录" name="release">
         <el-alert
           type="info"
           :closable="false"
@@ -315,10 +319,15 @@
             <el-switch v-model="cfg[k]" />
           </label>
         </div>
-        <h3>灰度范围</h3>
-        <small>网站灰度版本标识为 web</small>
+        <h3>小程序首页推荐池占比</h3>
+        <el-input-number v-model="cfg.poolPercent" :min="0" :max="100" :precision="0" /> %
+        <p v-if="cfg.poolPercent === 100">只展示适用的推荐池产品。产品不足时少展示，空栏目隐藏。</p>
+        <p v-else>每 10 个位置优先安排 {{ Math.round(cfg.poolPercent / 10) }} 个推荐池产品，其余及缺额用普通产品补齐。0% 仅展示普通产品。</p>
+        <small>按栏目分配，适用于所有符合机型和版本条件的小程序用户。国内站共用每日推荐快照。</small>
+        <h3>其他平台灰度范围</h3>
+        <small>网站版本标识为 web。机型和客户端版本限制也适用于小程序。</small>
         <el-form class="settings" label-position="top">
-          <el-form-item label="灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100" /></el-form-item>
+          <el-form-item label="iOS / 网站用户灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100" /></el-form-item>
           <el-form-item label="仅指定型号">
             <el-select filterable multiple v-model="cfg.devices" placeholder="不限制">
               <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
@@ -519,6 +528,7 @@ const cfg = ref({
   wechat: false,
   sync: false,
   metrics: false,
+  poolPercent: 0,
   percent: 0,
   devices: [] as number[],
   builds: [] as string[],
@@ -695,8 +705,11 @@ watch(
 )
 function reason(key: string, appId: number) {
   const source = cfg.value.sections.find((s) => s.key === key && ['all', platform.value].includes(s.platform))?.pool
+  if (platform.value === 'wechat' && source === '@catalog') {
+    return cfg.value.entries.some((e) => e.appId === appId) ? '推荐池抽取' : '普通产品'
+  }
   const item = cfg.value.entries.find((e) => e.pool === source && e.appId === appId)
-  return item ? item.pool + ' · 权重 ' + item.weight : '自动抽取'
+  return item ? item.pool + ' · 权重 ' + item.weight : platform.value === 'wechat' ? '普通产品' : '自动抽取'
 }
 function parse(raw: string) {
   const list = raw
@@ -743,7 +756,7 @@ async function run(fn: () => Promise<void>) {
 }
 async function load() {
   const state = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
-  Object.assign(cfg.value, state.draft)
+  Object.assign(cfg.value, state.draft, { poolPercent: state.draft.poolPercent ?? state.draft.percent })
   excluded.value = cfg.value.excluded.join(', ')
   revision.value = state.revision
   models.value = state.models
@@ -769,6 +782,7 @@ function importBanners() {
   })
 }
 function body() {
+  if (!Number.isInteger(cfg.value.poolPercent)) throw Error('请填写小程序首页推荐池占比')
   return { ...cfg.value, excluded: parse(excluded.value) }
 }
 function preview() {
@@ -780,11 +794,11 @@ function preview() {
     )
   })
 }
-async function save(publish: boolean, restore = 0) {
+async function save(publish: boolean, restore = 0, removal?: Entry) {
   if (
     publish &&
     !(await ElMessageBox.confirm(
-      restore ? '将覆盖草稿并重新发布版本 ' + restore : '确认发布当前草稿及灰度开关？',
+      restore ? '将覆盖草稿并重新发布版本 ' + restore : '确认发布当前草稿及首页推荐设置？',
       '发布推荐配置',
       { type: 'warning' },
     )
@@ -793,16 +807,20 @@ async function save(publish: boolean, restore = 0) {
   )
     return
   await run(async () => {
+    const payload = restore ? cfg.value : body()
+    if (removal) {
+      payload.entries = payload.entries.filter((e) => e.pool !== removal.pool || e.appId !== removal.appId)
+    }
     try {
       revision.value = data<number>(
-        await instance.put(endpoint, restore ? cfg.value : body(), {
+        await instance.put(endpoint, payload, {
           params: { revision: revision.value, publish, restore },
         }),
       )
     } catch (e) {
       if ((e as ApiResponse<unknown>)?.code !== 409) throw e
       const latest = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
-      const local = body()
+      const local = payload
       const changed = (Object.keys(local) as (keyof typeof local)[]).filter(
         (key) => JSON.stringify(local[key]) !== JSON.stringify(latest.draft[key]),
       )
@@ -821,6 +839,7 @@ async function save(publish: boolean, restore = 0) {
       if (reload) await load()
       return
     }
+    if (removal) cfg.value.entries = payload.entries
     try {
       await load()
     } catch {
@@ -828,7 +847,7 @@ async function save(publish: boolean, restore = 0) {
       ElMessage.warning((publish ? '已发布' : '已保存') + '，但读取最新配置失败，请刷新页面')
       return
     }
-    ElMessage.success(publish ? '已发布，等待生成快照' : '草稿已保存')
+    ElMessage.success(removal ? '已从当前池移出并保存草稿，发布后生效' : publish ? '已发布，等待生成快照' : '草稿已保存')
   })
 }
 onMounted(async () => {
