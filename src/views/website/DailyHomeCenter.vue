@@ -100,7 +100,15 @@
               <div class="identity">
                 <HomeImagePreview v-if="details[row.appId]?.image" :src="details[row.appId].image" />
                 <div>
-                  <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (details[row.appId] ? '未命名应用' : checked ? '未获取到应用信息' : '待核验') }}</button>
+                  <div class="app-title">
+                    <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (details[row.appId] ? '未命名应用' : checked ? '未获取到应用信息' : '待核验') }}</button>
+                    <a
+                      :href="`https://studio.wristo.io/faces/${row.appId}?section=listing`"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      @click.stop
+                    >Studio 编辑</a>
+                  </div>
                   <small>
                     {{ row.appId }}
                     <template v-if="details[row.appId] && !details[row.appId].reason">
@@ -928,6 +936,17 @@ header small {
 }
 .push {
   margin-left: auto;
+}
+.app-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.app-title a {
+  color: var(--el-color-primary);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .app-name {
   padding: 0;
