@@ -98,7 +98,7 @@
           <el-table-column label="应用名称 / ID" min-width="238" fixed>
             <template #default="{ row }">
               <div class="identity">
-                <img v-if="details[row.appId]?.image" :src="details[row.appId].image" loading="lazy" alt="" />
+                <HomeImagePreview v-if="details[row.appId]?.image" :src="details[row.appId].image" />
                 <div>
                   <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (details[row.appId] ? '未命名应用' : checked ? '未获取到应用信息' : '待核验') }}</button>
                   <small>
@@ -291,7 +291,7 @@
             <h3>{{ titles[s.key] }}</h3>
             <div class="grid" :class="{ banner: s.key === 'banner' }">
               <div v-for="card in s.products" :key="card.appId">
-                <img
+                <HomeImagePreview
                   :src="
                     s.key === 'banner'
                       ? card.bannerImageUrl
@@ -467,6 +467,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import HomeImagePreview from './HomeImagePreview.vue'
 import HomeCacheManager from './HomeCacheManager.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
@@ -950,7 +951,7 @@ header small {
   white-space: normal;
   line-height: 1.5;
 }
-.identity img {
+.identity :deep(.thumbnail) {
   flex-shrink: 0;
   width: 44px;
   height: 44px;
@@ -1017,7 +1018,7 @@ header small {
 .grid.banner {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
-.grid img {
+.grid :deep(.thumbnail) {
   display: block;
   width: 100%;
   height: 130px;
