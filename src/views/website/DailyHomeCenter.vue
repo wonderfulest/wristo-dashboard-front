@@ -96,13 +96,16 @@
               <div class="identity">
                 <img v-if="details[row.appId]?.image" :src="details[row.appId].image" loading="lazy" alt="" />
                 <div>
-                  <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (checked ? '未通过初筛' : '待核验') }}</button>
+                  <button class="app-name" type="button" title="编辑应用" @click="edit(row)">{{ details[row.appId]?.name || (details[row.appId] ? '未命名应用' : checked ? '未获取到应用信息' : '待核验') }}</button>
                   <small>
                     {{ row.appId }}
-                    <template v-if="details[row.appId]">
+                    <template v-if="details[row.appId] && !details[row.appId].reason">
                       · {{ details[row.appId].ios ? 'iOS 可用' : '无有效商店链接' }} ·
                       {{ details[row.appId].banner ? '有横幅' : '无横幅' }}
                     </template>
+                  </small>
+                  <small v-if="details[row.appId]?.reason" class="screening-reason">
+                    {{ details[row.appId].reason }}
                   </small>
                 </div>
               </div>
@@ -558,7 +561,7 @@ const pools = computed(() => [
   ...new Set(['官方精选', '重点推广', '潜力新品', 'iOS 横幅', '微信横幅', ...cfg.value.entries.map((e) => e.pool)]),
 ])
 const items = computed(() => cfg.value.entries.filter((e) => e.pool === pool.value))
-type Detail = { name: string; image: string; ios: boolean; banner: boolean }
+type Detail = { reason?: string; name: string; image: string; ios: boolean; banner: boolean }
 const page = ref(1),
   checked = ref(false),
   details = ref<Record<number, Detail>>({})
@@ -922,7 +925,14 @@ header small {
   align-items: center;
   gap: 12px;
 }
+.identity .screening-reason {
+  display: block;
+  color: var(--el-color-danger);
+  white-space: normal;
+  line-height: 1.5;
+}
 .identity img {
+  flex-shrink: 0;
   width: 44px;
   height: 44px;
   object-fit: contain;
