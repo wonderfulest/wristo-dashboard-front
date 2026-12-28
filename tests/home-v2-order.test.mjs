@@ -134,3 +134,17 @@ test('generate uses the selected scope and published version, refreshes dates an
   await generate()
   assert.equal(calls.at(-1), 'full')
 })
+
+test('fill a vacancy without changing existing apps or exceeding the WeChat pool limit', () => {
+  const row = { key: 'floral', products: [{ appId: 1 }] }
+  const context = {
+    currentOrder: { value: { other: [2] } }, platform: { value: 'wechat' }, busy: { value: false },
+    cards: { value: [...row.products, { appId: 2 }] }, target: () => 2,
+    result: { value: { choices: { floral: [1, 2, 3, 4] }, priority: [1, 3], poolPercent: 50 } },
+    preview: next => next, ElMessage: { warning() {} },
+  }
+  const replace = new Function(...Object.keys(context), code + '\nreturn replaceRow')(...Object.values(context))
+  assert.equal(replace(row, 1, 3), undefined)
+  assert.deepEqual(replace(row, 1), { other: [2], floral: [1, 4] })
+  assert.deepEqual(replace(row, 1, 4), { other: [2], floral: [1, 4] })
+})

@@ -72,9 +72,9 @@
           <el-alert v-if="!draftPreview && !result.editable" type="info" :closable="false"
             title="当前快照只读。历史日期或未启用发布、同步的平台不可编辑。" />
           <el-alert v-if="removals.length" type="warning" :closable="false">
-            <template #title>待移除 {{ removals.length }} 个应用，保存后当前快照立即更新。推荐池变动写入草稿，发布配置后影响后续选品。</template>
+            <template #title>待移除 {{ removals.length }} 个应用，保存后当前快照立即更新。推荐池和禁推变动写入草稿，发布配置后影响后续选品。</template>
             <div v-for="item in removals" :key="item.appId">
-              {{ item.name }}（{{ item.appId }}） · {{ item.pool ? '移出「' + item.pool + '」' : '仅移出当前栏目' }}
+              {{ item.name }}（{{ item.appId }}） · {{ item.exclude ? '移出并加入全局禁推' : item.pool ? '移出「' + item.pool + '」' : '移出当天推荐' }}
             </div>
           </el-alert>
           <div class="overview">
@@ -89,7 +89,11 @@
                   :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
                   <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
                 </button>
-                <span v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i" class="gap">缺</span>
+                <template v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i">
+                  <button v-if="result.editable && result.choices[s.key]" type="button" class="gap add-slot"
+                    :disabled="busy" :aria-label="rowTitle(s.key)+'新增应用'" @click="openCard(s,s.products.length)">＋新增</button>
+                  <span v-else class="gap">缺</span>
+                </template>
               </div>
               <div v-if="result.editable && result.choices[s.key]">
                 <el-button link type="primary" @click="replaceRow(s)">换一批</el-button>
@@ -98,36 +102,45 @@
               </div>
             </section>
           </div>
-          <el-dialog v-model="editorOpen" width="min(680px, 94vw)" :title="result.editable ? '编辑单个应用' : '查看应用'" append-to-body>
+          <el-dialog v-model="editorOpen" width="min(680px, 94vw)" :title="result.editable ? (editing?.card ? '编辑单个应用' : '新增应用') : '查看应用'" append-to-body>
             <template v-if="editing">
-              <div class="line">
+              <div v-if="editing.card" class="line">
                 <img class="portrait" :src="imageOf(editing.card)" />
                 <div><b>{{ editing.card.name }} · {{ editing.card.appId }}</b>
+                  <small class="card-author">作者：{{ editing.info[editing.card.appId]?.authorName || '—' }}</small>
                   <small>{{ day }} · {{ rowTitle(editing.row.key) }} · 第 {{ editing.index+1 }} 位</small>
                   <small>{{ reason(editing.row.key,editing.card.appId) }} · {{ result.ages[editing.card.appId] ? result.ages[editing.card.appId] + ' 天前入选' : '近七天未入选' }}</small>
                 </div>
               </div>
-              <el-image v-if="editing.row.key==='banner'" :src="editing.card.bannerImageUrl" fit="contain" />
+              <div v-else>{{ day }} · {{ rowTitle(editing.row.key) }} · 第 {{ editing.index+1 }} 位</div>
+              <el-image v-if="editing.card && editing.row.key==='banner'" :src="editing.card.bannerImageUrl" fit="contain" />
               <template v-if="result.editable">
                 <el-divider />
-                <div class="line"><b>替换应用</b>
+                <div class="line"><b>{{ editing.card ? '替换应用' : '选择应用' }}</b>
                   <el-button class="push" link type="primary" @click="editorOpen=false; specify(editing.row,editing.index)">指定 ID</el-button>
-                  <el-button link type="primary" @click="swap()">换一个</el-button>
+                  <el-button link type="primary"  :disabled="!editing.ids.length" @click="swap()">{{ editing.card ? '换一个' : '自动补位' }}</el-button>
                 </div>
                 <div class="candidates">
                   <button v-for="id in editing.ids" :key="id" @click="swap(id)" :title="editing.info[id]?.name">
                     <img v-if="editing.info[id]?.image" :src="editing.info[id].image" />{{ id }}
+                    <small class="card-author" :title="editing.info[id]?.authorName">{{ editing.info[id]?.authorName || '—' }}</small>
                   </button>
-                  <small v-if="!editing.ids.length">暂无可替换应用</small>
+                  <small v-if="!editing.ids.length">暂无可选应用</small>
                 </div>
-                <el-divider />
-                <div class="line"><b>移出推荐池</b>
-                  <el-button class="push" link @click="removeCard()">仅移出当前栏目</el-button>
-                </div>
-                <p>保存后移出当天快照。所选池的修改写入草稿，发布后影响后续选品。</p>
-                <el-button v-for="item in memberships.get(editing.card.appId)" :key="item.pool" type="danger" plain
-                  @click="removeCard(item.pool)">从「{{ item.pool }}」移除</el-button>
-                <small v-if="!memberships.get(editing.card.appId)?.length">该应用未加入当前平台的推荐池</small>
+                <template v-if="editing.card">
+                  <el-divider />
+                  <b>移出推荐</b>
+                  <p>保存后从当天当前平台、机型的首页移出。推荐池和全局禁推的变更需发布配置后才影响后续选品。</p>
+                  <el-space wrap>
+                    <el-button type="danger" :loading="busy" @click="removeCard()">移出当天推荐</el-button>
+                    <el-button v-for="item in memberships.get(editing.card.appId)" :key="item.pool" type="danger" plain
+                      :disabled="busy" @click="removeCard(item.pool)">同时移出「{{ item.pool }}」池</el-button>
+                    <el-popconfirm title="同时加入全局禁推？发布后所有平台的后续选品都会排除此应用。" width="280"
+                      confirm-button-text="加入禁推" cancel-button-text="取消" @confirm="removeCard(undefined,true)">
+                      <template #reference><el-button type="danger" plain :disabled="busy">同时加入全局禁推</el-button></template>
+                    </el-popconfirm>
+                  </el-space>
+                </template>
               </template>
             </template>
           </el-dialog>
@@ -670,7 +683,7 @@ const pools = computed(() => [
   ...new Set(['官方精选', '重点推广', '潜力新品', 'iOS 横幅', '微信横幅', ...cfg.value.entries.map((e) => e.pool)]),
 ])
 const items = computed(() => cfg.value.entries.filter((e) => e.pool === pool.value))
-type Detail = { reason?: string; name: string; image: string; ios: boolean; banner: boolean }
+type Detail = { authorName?: string; reason?: string; name: string; image: string; ios: boolean; banner: boolean }
 const page = ref(1),
   checked = ref(false),
   details = ref<Record<number, Detail>>({})
@@ -897,7 +910,7 @@ function body() {
   return { ...cfg.value, excluded: parse(excluded.value) }
 }
 const currentOrder = ref<Record<string, number[]>>({})
-type Removal = { key: string; appId: number; name: string; pool?: string }
+type Removal = { key: string; appId: number; name: string; pool?: string; exclude?: boolean }
 const removals = ref<Removal[]>([])
 const memberships = computed(() => {
   const byApp = new Map<number, Entry[]>()
@@ -930,7 +943,7 @@ const filled = computed(() => !!result.value && !!previewRows.value.length &&
   previewRows.value.every(row => row.products.length >= target(row.key)))
 const imageOf = (card:Card) => card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
 const editorOpen = ref(false)
-const editing = ref<{row:Row; index:number; card:Card; ids:number[]; info:Record<number,Detail> }>()
+const editing = ref<{row:Row; index:number; card?:Card; ids:number[]; info:Record<number,Detail> }>()
 async function openCard(row:Row,index:number) {
   const snapshot=result.value!
   const card=row.products[index]
@@ -939,24 +952,27 @@ async function openCard(row:Row,index:number) {
   const percent=snapshot.poolPercent ?? -1
   const mixed=platform.value==='wechat' && percent>0 && percent<100
   const ids=snapshot.editable ? snapshot.choices[row.key].filter(id=>!used.has(id) &&
-    (!mixed || priority.has(id)===priority.has(card.appId))).slice(0,5) : []
+    (card ? !mixed || priority.has(id)===priority.has(card.appId) : canAppend(row,id,priority))).slice(0,5) : []
   editing.value={row,index,card,ids,info:{}}
   editorOpen.value=true
   const current=editing.value
-  if(ids.length) {
-    try { current.info=data<Record<number,Detail>>(await instance.post(endpoint+'/cards',ids)) }
-    catch { ElMessage.warning('候选图片加载失败，仍可按 ID 选择') }
-  }
+  if (!card && !ids.length) return
+  try { current.info=data<Record<number,Detail>>(await instance.post(endpoint+'/cards',card ? [card.appId,...ids] : ids)) }
+  catch { ElMessage.warning('作者和应用图片加载失败') }
 }
 function swap(id?:number) {
   const {row,index}=editing.value!
   editorOpen.value=false
   return replaceRow(row,index,id)
 }
-function removeCard(pool?:string) {
+async function removeCard(pool?:string,exclude=false) {
   const {row,card}=editing.value!
-  editorOpen.value=false
-  return stageRemoval(row,card,pool)
+  if (!card) return
+  await stageRemoval(row,card,pool,exclude)
+  if (removals.value.some(r=>r.appId===card.appId)) {
+    editorOpen.value=false
+    ElMessage.success('已从预览移出，点击页面顶部「保存」生效')
+  }
 }
 async function readWeek() {
   week.value=data<Week>(await instance.get(endpoint+'/week',{params:{...scope(),_:Date.now()}}))
@@ -975,13 +991,20 @@ function setRow(key: string, ids: number[]) {
   return preview({ ...currentOrder.value, [key]: ids })
 }
 
+function canAppend(row: Row, id: number, priority: Set<number>) {
+  const percent = result.value?.poolPercent ?? -1
+  if (platform.value !== 'wechat' || percent < 0 || !priority.has(id)) return true
+  return row.products.filter(p => priority.has(p.appId)).length < Math.round(target(row.key) * percent / 100)
+}
+
 function replaceRow(row: Row, index?: number, target?: number) {
   if (!result.value || busy.value) return
   const used = new Set(cards.value.map(card => card.appId))
   const priority = new Set(result.value.priority)
   const percent = result.value.poolPercent ?? -1
   const mixed = platform.value === 'wechat' && percent > 0 && percent < 100
-  const choices = result.value.choices[row.key].filter(id => !used.has(id))
+  const adding = index === row.products.length
+  const choices = result.value.choices[row.key].filter(id => !used.has(id) && (!adding || canAppend(row,id,priority)))
   const ids = row.products.map(card => card.appId)
   const ranked = row.key === 'newest' || row.key.startsWith('category:')
   let changed = 0
@@ -1004,15 +1027,15 @@ function replaceRow(row: Row, index?: number, target?: number) {
 
 async function specify(row: Row, index: number) {
   const before = result.value
-  const answer = await ElMessageBox.prompt('输入替换应用的 App ID', '指定应用', {
+  const answer = await ElMessageBox.prompt(index === row.products.length ? '输入新增应用的 App ID' : '输入替换应用的 App ID', '指定应用', {
     inputPattern: /^[1-9]\d*$/, inputErrorMessage: '请输入有效数字',
   }).catch(() => null)
   if (answer && before === result.value) replaceRow(row, index, Number(answer.value))
 }
 
-function stageRemoval(row: Row, card: Card, pool?: string) {
+function stageRemoval(row: Row, card: Card, pool?: string, exclude=false) {
   if (busy.value || removals.value.some(r => r.appId === card.appId)) return
-  const pending = [...removals.value, { key: row.key, appId: card.appId, name: card.name, pool }]
+  const pending = [...removals.value, { key: row.key, appId: card.appId, name: card.name, pool, exclude }]
   const ids = row.products.map(p => p.appId).filter(id => id !== card.appId)
   return preview({ ...currentOrder.value, [row.key]: ids }, pending)
 }
@@ -1028,9 +1051,14 @@ async function dailyRequest(changes: Record<string, number[]>, save: boolean, pe
   const next = data<Preview>(await instance.post(endpoint + '/daily', {
     version: previous?.version || 0, base: previous?.base || {}, changes,
     draftRevision: revision.value,
-    removals: pending.map(({ key, appId, pool }) => ({ key, appId, pool })),
+    removals: pending.map(({ key, appId, pool, exclude }) => ({ key, appId, pool, exclude })),
   }, { params: { day: day.value, platform: platform.value, device: device.value, save } }))
-  if (save && pending.some(r => r.pool)) {
+  if (save && pending.some(r => r.pool || r.exclude)) {
+    const additions = pending.filter(r=>r.exclude).map(r=>r.appId)
+    if (additions.length) {
+      cfg.value.excluded = [...new Set([...cfg.value.excluded,...additions])]
+      excluded.value = [...new Set([...parse(excluded.value),...additions])].join(', ')
+    }
     cfg.value.entries = cfg.value.entries.filter(e => !pending.some(r => r.appId === e.appId && r.pool === e.pool))
     revision.value++
   }
@@ -1046,10 +1074,10 @@ function preview(changes: Record<string, number[]>, pending = removals.value) {
 async function saveDaily() {
   if (!dirty.value || busy.value) return false
   await run(async () => {
-    const poolChanged = removals.value.some(r => r.pool)
+    const poolChanged = removals.value.some(r => r.pool || r.exclude)
     await dailyRequest(currentOrder.value, true)
     await readWeek().catch(()=>ElMessage.warning("日期状态刷新失败"))
-    ElMessage.success(poolChanged ? '首页快照已更新，推荐池移除已保存到配置草稿' : '已保存，所选首页快照已生效')
+    ElMessage.success(poolChanged ? '首页快照已更新，变更已写入配置草稿' : '已保存，所选首页快照已生效')
   })
   return !dirty.value
 }
@@ -1392,12 +1420,17 @@ header small {
 .rail .el-button { margin:0; display:block; font-size:12px; height:16px; padding:0 }
 .faces { grid-template-columns:repeat(10,minmax(0,1fr)); justify-items:center; align-items:center }
 .face,.gap { padding:0; border:0; border-radius:50%; width:min(100%,120px); aspect-ratio:1; display:grid; place-items:center; background:var(--el-fill-color-light); color:var(--el-text-color-placeholder); font-size:12px }
+.add-slot { cursor:pointer; color:var(--el-color-primary); border:1px dashed currentColor }
+.add-slot:hover { background:var(--el-color-primary-light-9) }
 .face { cursor:pointer; background:black }
 .face:hover,.face:focus-visible { outline:2px solid var(--el-color-primary) }
 .face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }
 .changed { outline:2px solid var(--el-color-success) }
 .portrait { width:min(132px,32vw); flex:none }
-.candidates { grid-template-columns:repeat(5,1fr); margin-top:12px }
+.candidates { grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:12px }
+.card-author { display:block; overflow-wrap:anywhere }
+.candidates .card-author { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.candidates button { min-width:0 }
 .candidates img { margin-bottom:4px }
 .face img,.portrait,.candidates img {
   position:relative;
