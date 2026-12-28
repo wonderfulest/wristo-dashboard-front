@@ -63,7 +63,10 @@
             <el-button link type="primary" @click="changeScope('day',week.today)">回到今天</el-button>
             <small>{{ week.generate ? '北京时间 · 自动生成今天至未来 3 天的完整列表' : '已暂停生成' }}</small>
             <small v-if="result">初筛 {{ result.eligible }} · 入选 {{ cards.length }} · 昨日重复 {{ cards.filter(c=>result?.ages[c.appId]===1).length }}</small>
-            <el-button class="push" type="primary" :disabled="busy || dirty || !week.generate || day < week.today || filled"
+            <small v-if="result?.editable">拖动表盘可调整栏内顺序</small>
+            <el-button v-if="result?.editable" class="push" type="primary" plain :disabled="busy || filled"
+              @click="fillGaps">一键补齐</el-button>
+            <el-button :class="{ push: !result?.editable }" type="primary" :disabled="busy || dirty || !week.generate || day < week.today || filled"
               @click="generateDay">{{ filled ? '已全部生成' : '生成全部分类' }}</el-button>
           </div>
           <el-empty v-if="!result && !(day in week.days)" description="当天暂无快照" />
@@ -84,19 +87,25 @@
                 <b>{{ rowTitle(s.key) }}</b>
                 <small :class="{ short: s.products.length < target(s.key) }">{{ s.products.length }} / {{ target(s.key) }}</small>
               </div>
-              <div class="faces">
-                <button v-for="(card,index) in s.products" :key="card.appId" class="face"
-                  :class="{ changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
-                  :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
-                  <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
-                  <span v-if="showAuthors" class="face-author" :title="authors[card.appId]">{{ authors[card.appId] || '…' }}</span>
-                </button>
-                <template v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i">
-                  <button v-if="result.editable && result.choices[s.key]" type="button" class="gap add-slot"
-                    :disabled="busy" :aria-label="rowTitle(s.key)+'新增应用'" @click="openCard(s,s.products.length)">＋新增</button>
-                  <span v-else class="gap">缺</span>
+              <Draggable class="faces" :model-value="s.products" item-key="appId" :animation="150"
+                :disabled="busy || !result.editable || !result.choices[s.key] || s.products.length < 2"
+                ghost-class="drag-ghost" @update:model-value="reorderRow(s, $event)">
+                <template #item="{ element: card, index }">
+                  <button type="button" class="face"
+                    :class="{ changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
+                    :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
+                    <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
+                    <span v-if="showAuthors" class="face-author" :title="authors[card.appId]">{{ authors[card.appId] || '…' }}</span>
+                  </button>
                 </template>
-              </div>
+                <template #footer>
+                  <template v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i">
+                    <button v-if="result.editable && result.choices[s.key]" type="button" class="gap add-slot"
+                      :disabled="busy" :aria-label="rowTitle(s.key)+'新增应用'" @click="openCard(s,s.products.length)">＋新增</button>
+                    <span v-else class="gap">缺</span>
+                  </template>
+                </template>
+              </Draggable>
               <div v-if="result.editable && result.choices[s.key]">
                 <el-button link type="primary" @click="replaceRow(s)">换一批</el-button>
                 <el-button v-if="currentOrder[s.key]" link @click="undoRow(s.key)">撤销本栏</el-button>
@@ -564,6 +573,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
+import Draggable from 'vuedraggable'
 import HomeImagePreview from './HomeImagePreview.vue'
 import HomeCacheManager from './HomeCacheManager.vue'
 import VisualCatalog from './VisualCatalog.vue'
@@ -1018,7 +1028,7 @@ async function openCard(row:Row,index:number) {
   const percent=snapshot.poolPercent ?? -1
   const mixed=platform.value==='wechat' && percent>0 && percent<100
   const ids=snapshot.editable ? snapshot.choices[row.key].filter(id=>!used.has(id) &&
-    (card ? !mixed || priority.has(id)===priority.has(card.appId) : canAppend(row,id,priority))).slice(0,5) : []
+    (card ? !mixed || priority.has(id)===priority.has(card.appId) : canAppendIds(row.key, row.products.map(card => card.appId), id, priority))).slice(0,5) : []
   editing.value={row,index,card,ids,info:{}}
   editorOpen.value=true
   const current=editing.value
@@ -1057,10 +1067,49 @@ function setRow(key: string, ids: number[]) {
   return preview({ ...currentOrder.value, [key]: ids })
 }
 
-function canAppend(row: Row, id: number, priority: Set<number>) {
+function canAppendIds(key: string, ids: number[], id: number, priority: Set<number>) {
   const percent = result.value?.poolPercent ?? -1
-  if (row.key === 'newest' || platform.value !== 'wechat' || percent < 0 || !priority.has(id)) return true
-  return row.products.filter(p => priority.has(p.appId)).length < Math.round(target(row.key) * percent / 100)
+  if (key === 'newest' || platform.value !== 'wechat' || percent < 0 || !priority.has(id)) return true
+  return ids.filter(appId => priority.has(appId)).length < Math.round(target(key) * percent / 100)
+}
+
+function reorderRow(row: Row, products: Card[]) {
+  if (busy.value || !result.value?.editable || !result.value.choices[row.key]) return
+  const ids = products.map(card => card.appId)
+  if (ids.some((id, i) => id !== row.products[i].appId)) return setRow(row.key, ids)
+}
+
+function fillGaps() {
+  const snapshot = result.value
+  if (!snapshot?.editable || busy.value) return
+  const used = new Set([...cards.value.map(card => card.appId), ...removals.value.map(item => item.appId)])
+  const priority = new Set(snapshot.priority)
+  const changes = { ...currentOrder.value }
+  let added = 0
+  // Give rows with fewer alternatives first pick of shared candidates.
+  const rows = previewRows.value.filter(row => row.products.length < target(row.key))
+    .map(row => ({ row, choices: snapshot.choices[row.key].filter(id => !used.has(id)) }))
+    .sort((a, b) => a.choices.length - b.choices.length)
+  for (const { row, choices } of rows) {
+    const ids = row.products.map(card => card.appId)
+    for (const id of choices) {
+      if (ids.length >= target(row.key)) break
+      if (used.has(id) || !canAppendIds(row.key, ids, id, priority)) continue
+      ids.push(id)
+      used.add(id)
+    }
+    if (ids.length > row.products.length) {
+      changes[row.key] = ids
+      added += ids.length - row.products.length
+    }
+  }
+  if (!added) return ElMessage.warning('暂无符合条件的候选应用')
+  return run(async () => {
+    await dailyRequest(changes, false)
+    const missing = previewRows.value.reduce((sum, row) => sum + Math.max(0, target(row.key) - row.products.length), 0)
+    if (missing) ElMessage.warning(`已补入 ${added} 个应用，仍缺 ${missing} 个，请检查候选应用`)
+    else ElMessage.success(`已补齐 ${added} 个应用，保存后生效`)
+  })
 }
 
 function replaceRow(row: Row, index?: number, target?: number) {
@@ -1070,7 +1119,7 @@ function replaceRow(row: Row, index?: number, target?: number) {
   const percent = result.value.poolPercent ?? -1
   const mixed = platform.value === 'wechat' && percent > 0 && percent < 100
   const adding = index === row.products.length
-  const choices = result.value.choices[row.key].filter(id => !used.has(id) && (!adding || canAppend(row,id,priority)))
+  const choices = result.value.choices[row.key].filter(id => !used.has(id) && (!adding || canAppendIds(row.key, row.products.map(card => card.appId), id, priority)))
   const ids = row.products.map(card => card.appId)
   const ranked = row.key === 'newest' || row.key.startsWith('category:')
   let changed = 0
@@ -1491,6 +1540,8 @@ header small {
 .add-slot:hover { background:var(--el-color-primary-light-9) }
 .face { cursor:pointer; background:black }
 .face { position:relative }
+.face[draggable="true"] { cursor:grab }
+.drag-ghost { opacity:.35 }
 .faces:has(.face-author) { padding-top:6px }
 .face-author {
   position:absolute; top:-6px; right:-2px; z-index:3; max-width:80%; box-sizing:border-box;
@@ -1512,7 +1563,7 @@ header small {
   transition:transform .16s ease;
 }
 .portrait { pointer-events:auto }
-.face:is(:hover,:focus-visible) img,.portrait:hover,.candidates button:is(:hover,:focus-visible) img {
+.faces:not(:has(.drag-ghost)) .face:is(:hover,:focus-visible) img,.portrait:hover,.candidates button:is(:hover,:focus-visible) img {
   z-index:2;
   transform:scale(1.4);
   box-shadow:0 4px 16px #0004;

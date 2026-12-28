@@ -164,3 +164,33 @@ test('application editor links to Studio and only accepts Garmin app pages', () 
   for (const url of [undefined, 'invalid', 'https://apps.garmin.com/', 'https://apps.garmin.com.example.org/apps/a', 'javascript:alert(1)'])
     assert.equal(link(url), '')
 })
+
+test('fill all gaps once, respecting pending removals, shared candidates and pool limits', async () => {
+  const rows = [{ key: 'a', products: [{appId:1}] }, { key: 'b', products: [] }]
+  const calls = []
+  const context = {
+    result: {value: {editable:true, choices:{a:[1,2,3,4,5,6], b:[3]}, priority:[1,4], poolPercent:50}},
+    busy:{value:false}, platform:{value:'wechat'}, cards:{value:[{appId:1},{appId:6}]},
+    removals:{value:[{appId:2}]}, previewRows:{value:rows}, currentOrder:{value:{other:[6]}},
+    target:()=>2, run:fn=>fn(), dailyRequest(changes, save) {
+      calls.push([changes, save])
+      for (const row of rows) row.products = changes[row.key].map(appId=>({appId}))
+    },
+    ElMessage:{warning:message=>calls.push(message)},
+  }
+  const fill = new Function(...Object.keys(context), code + '\nreturn fillGaps')(...Object.values(context))
+  await fill()
+  assert.deepEqual(calls[0], [{other:[6], a:[1,5], b:[3]}, false])
+  assert.match(calls[1], /仍缺 1 个/)
+})
+
+test('drag previews only the reordered row and keeps other edits', () => {
+  const row = {key:'newest', products:[{appId:1},{appId:2}]}
+  const context = {result:{value:{editable:true,choices:{newest:[1,2]}}}, busy:{value:false},
+    currentOrder:{value:{other:[3]}}, preview:changes=>changes}
+  const reorder = new Function(...Object.keys(context), code + '\nreturn reorderRow')(...Object.values(context))
+  assert.deepEqual(reorder(row, [...row.products].reverse()), {other:[3], newest:[2,1]})
+  assert.equal(reorder(row, row.products), undefined)
+  context.result.value.editable = false
+  assert.equal(reorder(row, [...row.products].reverse()), undefined)
+})
