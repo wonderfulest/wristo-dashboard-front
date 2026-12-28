@@ -8,6 +8,17 @@ const code = ts.transpileModule(source.slice(source.indexOf('function setRow('),
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText
 
+test('banner leads both editable and snapshot previews without changing source order', () => {
+  const snippet = source.slice(source.indexOf('const previewRows ='), source.indexOf('const showAuthors ='))
+  const render = new Function('computed', 'result', snippet + '\nreturn previewRows')
+  const sections = ['newest', 'featured', 'banner'].map(key => ({ key, products: [] }))
+  for (const choices of [undefined, { newest: [], featured: [], banner: [] }]) {
+    const rows = render(fn => fn(), { value: { sections, choices, titles: { banner: '横幅' } } })
+    assert.deepEqual(rows.map(row => row.key), ['banner', 'newest', 'featured'])
+    assert.equal(sections[0].key, 'newest')
+  }
+})
+
 test('single, manual and batch changes keep other slots and skip apps visible elsewhere', () => {
   const row = { key: 'category:sport', products: [1, 2, 3].map(appId => ({ appId })) }
   const iosOrder = {}

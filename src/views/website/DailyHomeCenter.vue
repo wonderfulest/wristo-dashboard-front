@@ -944,8 +944,8 @@ const dirty = computed(() => Object.keys(currentOrder.value).length > 0)
 const draftPreview = ref(false)
 const previewRows = computed(() => {
   const rows = result.value?.sections || []
-  if (!result.value?.choices) return rows
-  return ['newest', 'featured', 'discover', ...Object.keys(result.value.titles), 'banner']
+  if (!result.value?.choices) return [...rows.filter(row => row.key === 'banner'), ...rows.filter(row => row.key !== 'banner')]
+  return [...new Set(['banner', 'newest', 'featured', 'discover', ...Object.keys(result.value.titles)])]
     .filter(key => result.value?.choices[key])
     .map(key => rows.find(row => row.key === key) || { key, products: [] })
 })
