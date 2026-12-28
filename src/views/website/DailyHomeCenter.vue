@@ -112,6 +112,12 @@
                   <small class="card-author">作者：{{ editing.info[editing.card.appId]?.authorName || '—' }}</small>
                   <small>{{ day }} · {{ rowTitle(editing.row.key) }} · 第 {{ editing.index+1 }} 位</small>
                   <small>{{ reason(editing.row.key,editing.card.appId) }} · {{ result.ages[editing.card.appId] ? result.ages[editing.card.appId] + ' 天前入选' : '近七天未入选' }}</small>
+                  <div class="app-title editor-links">
+                    <a :href="`https://studio.wristo.io/faces/${editing.card.appId}?section=listing`"
+                       target="_blank" rel="noopener noreferrer">Studio 编辑 ↗</a>
+                    <a v-if="storeLink" :href="storeLink" target="_blank" rel="noopener noreferrer">Connect IQ 商店 ↗</a>
+                    <span v-else>暂无 Connect IQ 商店链接</span>
+                  </div>
                 </div>
               </div>
               <div v-else>{{ day }} · {{ rowTitle(editing.row.key) }} · 第 {{ editing.index+1 }} 位</div>
@@ -666,6 +672,7 @@ type Card = {
   name: string
   rawImageUrl?: string
   garminImageUrl?: string
+  garminStoreUrl?: string
   bannerImageUrl?: string
   heroFile?: { url?: string }
 }
@@ -991,6 +998,18 @@ const filled = computed(() => !!result.value && !!previewRows.value.length &&
 const imageOf = (card:Card) => card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
 const editorOpen = ref(false)
 const editing = ref<{row:Row; index:number; card?:Card; ids:number[]; info:Record<number,Detail> }>()
+function connectIqLink(value?: string) {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    if (!['https://apps.garmin.com', 'https://apps.garmin.cn'].includes(url.origin) ||
+        url.username || url.password || !/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?apps\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return ''
+    return url.href
+  } catch {
+    return ''
+  }
+}
+const storeLink = computed(() => connectIqLink(editing.value?.card?.garminStoreUrl))
 async function openCard(row:Row,index:number) {
   const snapshot=result.value!
   const card=row.products[index]
@@ -1343,6 +1362,7 @@ header small {
   flex-wrap: wrap;
   gap: 0 8px;
 }
+.app-title.editor-links { margin-top: 8px; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--el-text-color-secondary) }
 .app-title a {
   color: var(--el-color-primary);
   font-size: 12px;

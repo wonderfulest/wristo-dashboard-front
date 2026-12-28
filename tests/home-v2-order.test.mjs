@@ -149,3 +149,18 @@ test('fill a vacancy without changing existing apps or exceeding the WeChat pool
   assert.deepEqual(replace(row, 1), { other: [2], floral: [1, 4] })
   assert.deepEqual(replace(row, 1, 4), { other: [2], floral: [1, 4] })
 })
+
+test('application editor links to Studio and only accepts Garmin app pages', () => {
+  const editor = source.slice(source.indexOf('<img class="portrait"'), source.indexOf('<el-image v-if="editing.card'))
+  assert.ok(editor.includes('https://studio.wristo.io/faces/${editing.card.appId}?section=listing'))
+  assert.ok(editor.includes(':href="storeLink"'))
+  assert.equal(editor.match(/target="_blank" rel="noopener noreferrer"/g)?.length, 2)
+  const helper = ts.transpileModule(source.slice(source.indexOf('function connectIqLink('), source.indexOf('const storeLink =')), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const link = new Function(helper + '\nreturn connectIqLink')()
+  for (const url of ['https://apps.garmin.com/apps/abc-123', 'https://apps.garmin.cn/zh-CN/apps/abc/?lang=zh'])
+    assert.equal(link(url), url)
+  for (const url of [undefined, 'invalid', 'https://apps.garmin.com/', 'https://apps.garmin.com.example.org/apps/a', 'javascript:alert(1)'])
+    assert.equal(link(url), '')
+})
