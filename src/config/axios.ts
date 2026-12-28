@@ -48,6 +48,10 @@ instance.interceptors.response.use(
     if (res.code === BizErrorCode.SUCCESS) {
       return response.data // 返回原始 response
     } else {
+      // The admin form presents this recipient in a separate confirmation dialog.
+      if (res.code === 409 && response.config.url === '/admin/users/change/email' && res.data?.id) {
+        return Promise.reject(res)
+      }
       if (res.code === 401) expireSession()
       else ElMessage.error(response.data.msg || 'http error')
       return Promise.reject(response.data)
