@@ -19,7 +19,7 @@
         <HomeCacheManager :clearing="clearingRails" @clear-home="clearRails" />
         <template v-if="tab === 'preview'">
           <el-tag v-if="dirty" type="warning">未保存</el-tag>
-          <el-button type="primary" :disabled="!dirty || busy" :icon="DocumentChecked" @click="saveDaily">保存</el-button>
+          <el-button type="primary" :disabled="!canSaveDaily" :icon="DocumentChecked" @click="saveDaily">保存</el-button>
         </template>
         <template v-else>
         <el-button
@@ -1005,6 +1005,8 @@ const rowTitle = (key:string) => titles[key] || (key==='newest' ? '最新上架'
 const target = (key:string) => (draftPreview.value ? cfg.value.sections.find(s=>s.key===key && s.enabled && ['all',platform.value].includes(s.platform))?.count : week.value?.targets[key]) ?? 10
 const filled = computed(() => !!result.value && !!previewRows.value.length &&
   previewRows.value.every(row => row.products.length >= target(row.key)))
+const canSaveDaily = computed(() => !busy.value && !draftPreview.value && !!result.value?.editable &&
+  (dirty.value || previewRows.value.some(row => row.products.length < target(row.key))))
 const imageOf = (card:Card) => card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
 const editorOpen = ref(false)
 const editing = ref<{row:Row; index:number; card?:Card; ids:number[]; info:Record<number,Detail> }>()
@@ -1058,7 +1060,7 @@ function generateDay() {
     data<boolean>(await instance.post(endpoint+'/generate',null,{params:{...scope(),version:week.value!.version}}))
     await readWeek()
     await dailyRequest({},false)
-    if(previewRows.value.some(row=>row.products.length<target(row.key))) ElMessage.warning('已生成，部分栏目候选不足，请检查缺位')
+    if(previewRows.value.some(row=>row.products.length<target(row.key))) ElMessage.warning('部分栏目候选不足，可按现有数量保存')
     else ElMessage.success('当天全部分类已生成')
   })
 }
@@ -1187,14 +1189,16 @@ function preview(changes: Record<string, number[]>, pending = removals.value) {
 }
 
 async function saveDaily() {
-  if (!dirty.value || busy.value) return false
+  if (!canSaveDaily.value) return false
+  let saved = false
   await run(async () => {
     const poolChanged = removals.value.some(r => r.pool || r.exclude)
     await dailyRequest(currentOrder.value, true)
+    saved = true
     await readWeek().catch(()=>ElMessage.warning("日期状态刷新失败"))
     ElMessage.success(poolChanged ? '首页快照已更新，变更已写入配置草稿' : '已保存，所选首页快照已生效')
   })
-  return !dirty.value
+  return saved
 }
 
 async function confirmLeave() {

@@ -194,3 +194,19 @@ test('drag previews only the reordered row and keeps other edits', () => {
   context.result.value.editable = false
   assert.equal(reorder(row, [...row.products].reverse()), undefined)
 })
+
+test('partial daily snapshots can be saved without editing, respecting read-only states', () => {
+  const logic = source.slice(source.indexOf('const canSaveDaily ='), source.indexOf('const imageOf ='))
+  const allowed = (count, editable = true, busy = false, draft = false, dirty = false) =>
+    Function('computed', 'busy', 'draftPreview', 'result', 'dirty', 'previewRows', 'target',
+      logic + '\nreturn canSaveDaily')(
+        fn => fn(), {value:busy}, {value:draft}, {value:{editable}}, {value:dirty},
+        {value:[{key:'category:cartoon', products:Array(count)}]}, () => 10)
+  assert.equal(allowed(0), true)
+  assert.equal(allowed(8), true)
+  assert.equal(allowed(10), false)
+  assert.equal(allowed(10,true,false,false,true), true)
+  assert.equal(allowed(0,false), false)
+  assert.equal(allowed(8,true,true), false)
+  assert.equal(allowed(8,true,false,true), false)
+})
