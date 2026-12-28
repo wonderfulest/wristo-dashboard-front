@@ -1,5 +1,5 @@
 <template>
-  <main v-loading="busy">
+  <main v-loading="busy" :class="{ compactHome: tab==='preview' }">
     <header>
       <div>
         <div class="line">
@@ -36,7 +36,7 @@
     <el-alert v-if="!ready" title="推荐服务未启用或读取失败，原首页继续工作" type="warning" :closable="false" />
     <el-tabs v-else v-model="tab" :before-leave="beforeTab">
       <el-tab-pane label="首页推荐" name="preview">
-        <div class="bar">
+        <div class="bar scope">
           <el-select :model-value="platform" @update:model-value="changeScope('platform', $event)">
             <el-option label="iOS / 国际站" value="ios" />
             <el-option label="小程序 / 国内站" value="wechat" />
@@ -47,23 +47,28 @@
           <el-date-picker :model-value="day" @update:model-value="changeScope('day', $event)" value-format="YYYY-MM-DD" :clearable="false" />
           <el-button :disabled="busy" @click="reloadDay">{{ draftPreview ? '返回首页推荐' : '刷新' }}</el-button>
         </div>
-        <p>{{ draftPreview ? '配置草稿预览，尚未生效。' : '按北京时间每日一份快照。保存后立即更新所选平台、型号和日期，国内端会复核上架状态。' }}</p>
-        <el-empty v-if="!result" description="暂无快照，请检查发布配置或选择其他日期和型号" />
-        <template v-else>
-          <div class="metrics">
-            <div>
-              <small>通过初筛</small>
-              <b>{{ result.eligible }}</b>
-            </div>
-            <div>
-              <small>本次入选</small>
-              <b>{{ cards.length }}</b>
-            </div>
-            <div>
-              <small>与昨日重复</small>
-              <b>{{ cards.filter((c) => result?.ages[c.appId] === 1).length }}</b>
-            </div>
+        <template v-if="week && !draftPreview">
+          <div class="week">
+            <button v-for="(date,i) in dates" :key="date" :class="{ selected: date === day }"
+              :disabled="busy" @click="changeScope('day',date)">
+              {{ date === week.today ? '今天' : '周' + '一二三四五六日'[i] }}　<b>{{ date.slice(5).replace('-', '/') }}</b>
+              <small :class="{ complete: week.days[date] === targetCount }">
+                {{ week.days[date] === targetCount ? '已完成' : date in week.days ? '待补齐' : '未生成' }}
+                {{ week.days[date] || 0 }}/{{ targetCount }}
+              </small>
+            </button>
           </div>
+          <div class="line summary">
+            <el-button link type="primary" @click="changeScope('day',week.today)">回到今天</el-button>
+            <small>{{ week.generate ? '北京时间 · 自动生成今天至未来 3 天的完整列表' : '已暂停生成' }}</small>
+            <small v-if="result">初筛 {{ result.eligible }} · 入选 {{ cards.length }} · 昨日重复 {{ cards.filter(c=>result?.ages[c.appId]===1).length }}</small>
+            <el-button class="push" type="primary" :disabled="busy || dirty || !week.generate || day < week.today || filled"
+              @click="generateDay">{{ filled ? '已全部生成' : '生成全部分类' }}</el-button>
+          </div>
+          <el-empty v-if="!result && !(day in week.days)" description="当天暂无快照" />
+        </template>
+        <p v-if="draftPreview">配置草稿预览，尚未生效。</p>
+        <template v-if="result">
           <el-alert v-if="!draftPreview && !result.editable" type="info" :closable="false"
             title="当前快照只读。历史日期或未启用发布、同步的平台不可编辑。" />
           <el-alert v-if="removals.length" type="warning" :closable="false">
@@ -72,49 +77,60 @@
               {{ item.name }}（{{ item.appId }}） · {{ item.pool ? '移出「' + item.pool + '」' : '仅移出当前栏目' }}
             </div>
           </el-alert>
-          <section v-for="s in previewRows" :key="s.key">
-            <div class="bar">
-              <h3>{{ titles[s.key] || (s.key === 'newest' ? '最新上架' : (result.titles[s.key] || s.key) + ' Top 10') }}</h3>
-              <div v-if="result.editable && result.choices?.[s.key]" class="bar">
-                <el-tag v-if="currentOrder[s.key]">已修改</el-tag>
-                <el-button :disabled="busy" @click="replaceRow(s)">换一批</el-button>
-                <el-button :disabled="busy || removals.some(r => r.key === s.key)" @click="setRow(s.key, [])">恢复自动</el-button>
-                <el-button v-if="currentOrder[s.key]" :disabled="busy" @click="undoRow(s.key)">撤销本栏修改</el-button>
+          <div class="overview" :style="{ '--rows': Math.max(1, previewRows.length) }">
+            <section v-for="s in previewRows" :key="s.key" class="rail">
+              <div class="rail-name">
+                <b>{{ rowTitle(s.key) }}</b>
+                <small :class="{ short: s.products.length < target(s.key) }">{{ s.products.length }} / {{ target(s.key) }}</small>
               </div>
-            </div>
-            <div class="grid" :class="{ banner: s.key === 'banner' }">
-              <div v-for="(card, index) in s.products" :key="card.appId">
-                <HomeImagePreview
-                  :src="
-                    s.key === 'banner'
-                      ? card.bannerImageUrl
-                      : card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
-                  "
-                />
-                <strong>{{ card.name }}</strong>
-                <div v-if="result.editable && result.choices?.[s.key]">
-                  <el-button link type="primary" :disabled="busy" @click="replaceRow(s, index)">换一个</el-button>
-                  <el-button link type="primary" :disabled="busy" @click="specify(s, index)">指定 ID</el-button>
-                  <el-popover trigger="click" placement="bottom" :width="260">
-                    <template #reference>
-                      <el-button link type="danger" :disabled="busy">移除</el-button>
-                    </template>
-                    <strong>{{ card.name }} · {{ card.appId }}</strong>
-                    <div v-for="membership in memberships.get(card.appId)" :key="membership.pool">
-                      <el-button link type="danger" :disabled="busy" @click="stageRemoval(s, card, membership.pool)">
-                        从「{{ membership.pool }}」移除
-                      </el-button>
-                      <small>{{ platforms[membership.platform as keyof typeof platforms] }}</small>
-                    </div>
-                    <el-button link :disabled="busy" @click="stageRemoval(s, card)">仅移出当前栏目</el-button>
-                    <p>保存后移出当前快照。移出推荐池会同步修改该池草稿，不影响其他池。</p>
-                  </el-popover>
+              <div class="faces">
+                <button v-for="(card,index) in s.products" :key="card.appId" class="face"
+                  :class="{ changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
+                  :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
+                  <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
+                </button>
+                <span v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i" class="gap">缺</span>
+              </div>
+              <div v-if="result.editable && result.choices[s.key]">
+                <el-button link type="primary" @click="replaceRow(s)">换一批</el-button>
+                <el-button v-if="currentOrder[s.key]" link @click="undoRow(s.key)">撤销本栏</el-button>
+                <el-button v-else link @click="setRow(s.key, [])">恢复自动</el-button>
+              </div>
+            </section>
+          </div>
+          <el-dialog v-model="editorOpen" width="490px" :title="result.editable ? '编辑单个应用' : '查看应用'" append-to-body>
+            <template v-if="editing">
+              <div class="line">
+                <img class="portrait" :src="imageOf(editing.card)" />
+                <div><b>{{ editing.card.name }} · {{ editing.card.appId }}</b>
+                  <small>{{ day }} · {{ rowTitle(editing.row.key) }} · 第 {{ editing.index+1 }} 位</small>
+                  <small>{{ reason(editing.row.key,editing.card.appId) }} · {{ result.ages[editing.card.appId] ? result.ages[editing.card.appId] + ' 天前入选' : '近七天未入选' }}</small>
                 </div>
-                <small>{{ card.appId }} · {{ reason(s.key, card.appId) }}</small>
-                <small>{{ result.ages[card.appId] ? result.ages[card.appId] + ' 天前入选' : '近七天未入选' }}</small>
               </div>
-            </div>
-          </section>
+              <el-image v-if="editing.row.key==='banner'" :src="editing.card.bannerImageUrl" fit="contain" />
+              <template v-if="result.editable">
+                <el-divider />
+                <div class="line"><b>替换应用</b>
+                  <el-button class="push" link type="primary" @click="editorOpen=false; specify(editing.row,editing.index)">指定 ID</el-button>
+                  <el-button link type="primary" @click="swap()">换一个</el-button>
+                </div>
+                <div class="candidates">
+                  <button v-for="id in editing.ids" :key="id" @click="swap(id)" :title="editing.info[id]?.name">
+                    <img v-if="editing.info[id]?.image" :src="editing.info[id].image" />{{ id }}
+                  </button>
+                  <small v-if="!editing.ids.length">暂无可替换应用</small>
+                </div>
+                <el-divider />
+                <div class="line"><b>移出推荐池</b>
+                  <el-button class="push" link @click="removeCard()">仅移出当前栏目</el-button>
+                </div>
+                <p>保存后移出当天快照。所选池的修改写入草稿，发布后影响后续选品。</p>
+                <el-button v-for="item in memberships.get(editing.card.appId)" :key="item.pool" type="danger" plain
+                  @click="removeCard(item.pool)">从「{{ item.pool }}」移除</el-button>
+                <small v-if="!memberships.get(editing.card.appId)?.length">该应用未加入当前平台的推荐池</small>
+              </template>
+            </template>
+          </el-dialog>
         </template>
       </el-tab-pane>
       <el-tab-pane label="推荐产品池" name="pool">
@@ -903,6 +919,58 @@ const previewRows = computed(() => {
     .map(key => rows.find(row => row.key === key) || { key, products: [] })
 })
 
+type Week = { start:string; today:string; version:number; generate:boolean; targets:Record<string,number>; days:Record<string,number> }
+const week = ref<Week>()
+const targetCount = computed(()=>Object.keys(week.value?.targets || {}).length)
+const dates = computed(()=>Array.from({length:7},(_,i)=>new Date(Date.parse(week.value!.start)+i*86400000).toISOString().slice(0,10)))
+const scope = () => ({day:day.value, platform:platform.value, device:device.value})
+const rowTitle = (key:string) => titles[key] || (key==='newest' ? '最新上架' : result.value?.titles[key] || key)
+const target = (key:string) => (draftPreview.value ? cfg.value.sections.find(s=>s.key===key && s.enabled && ['all',platform.value].includes(s.platform))?.count : week.value?.targets[key]) ?? 10
+const filled = computed(() => !!result.value && !!previewRows.value.length &&
+  previewRows.value.every(row => row.products.length >= target(row.key)))
+const imageOf = (card:Card) => card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
+const editorOpen = ref(false)
+const editing = ref<{row:Row; index:number; card:Card; ids:number[]; info:Record<number,Detail> }>()
+async function openCard(row:Row,index:number) {
+  const snapshot=result.value!
+  const card=row.products[index]
+  const used=new Set(cards.value.map(c=>c.appId))
+  const priority=new Set(snapshot.priority)
+  const percent=snapshot.poolPercent ?? -1
+  const mixed=platform.value==='wechat' && percent>0 && percent<100
+  const ids=snapshot.editable ? snapshot.choices[row.key].filter(id=>!used.has(id) &&
+    (!mixed || priority.has(id)===priority.has(card.appId))).slice(0,5) : []
+  editing.value={row,index,card,ids,info:{}}
+  editorOpen.value=true
+  const current=editing.value
+  if(ids.length) {
+    try { current.info=data<Record<number,Detail>>(await instance.post(endpoint+'/cards',ids)) }
+    catch { ElMessage.warning('候选图片加载失败，仍可按 ID 选择') }
+  }
+}
+function swap(id?:number) {
+  const {row,index}=editing.value!
+  editorOpen.value=false
+  return replaceRow(row,index,id)
+}
+function removeCard(pool?:string) {
+  const {row,card}=editing.value!
+  editorOpen.value=false
+  return stageRemoval(row,card,pool)
+}
+async function readWeek() {
+  week.value=data<Week>(await instance.get(endpoint+'/week',{params:{...scope(),_:Date.now()}}))
+}
+function generateDay() {
+  return run(async()=>{
+    data<boolean>(await instance.post(endpoint+'/generate',null,{params:{...scope(),version:week.value!.version}}))
+    await readWeek()
+    await dailyRequest({},false)
+    if(previewRows.value.some(row=>row.products.length<target(row.key))) ElMessage.warning('已生成，部分栏目候选不足，请检查缺位')
+    else ElMessage.success('当天全部分类已生成')
+  })
+}
+
 function setRow(key: string, ids: number[]) {
   return preview({ ...currentOrder.value, [key]: ids })
 }
@@ -980,6 +1048,7 @@ async function saveDaily() {
   await run(async () => {
     const poolChanged = removals.value.some(r => r.pool)
     await dailyRequest(currentOrder.value, true)
+    await readWeek().catch(()=>ElMessage.warning("日期状态刷新失败"))
     ElMessage.success(poolChanged ? '首页快照已更新，推荐池移除已保存到配置草稿' : '已保存，所选首页快照已生效')
   })
   return !dirty.value
@@ -1004,7 +1073,11 @@ async function reloadDay() {
   if (busy.value || !(await confirmLeave())) return
   draftPreview.value = false
   result.value = undefined
-  await preview({})
+  week.value=undefined
+  await run(async()=>{
+    await readWeek()
+    if(day.value in week.value!.days) await dailyRequest({},false)
+  })
 }
 async function changeScope(key: 'platform' | 'device' | 'day', value: string | number) {
   if (busy.value || !(await confirmLeave())) return
@@ -1242,8 +1315,7 @@ header small {
 .dates,
 .settings,
 .metrics,
-.switches,
-.grid {
+.switches {
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1266,8 +1338,7 @@ header small {
   grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
 }
 .switches label,
-.metrics div,
-.grid > div {
+.metrics div {
   padding: 14px;
   border-radius: 10px;
   background: var(--el-fill-color-lighter);
@@ -1282,19 +1353,6 @@ header small {
   display: block;
   font-size: 22px;
   margin-top: 5px;
-}
-.grid {
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-}
-.grid.banner {
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-}
-.grid :deep(.thumbnail) {
-  display: block;
-  width: 100%;
-  height: 130px;
-  object-fit: contain;
-  margin-bottom: 8px;
 }
 :deep(.el-drawer__body) > .el-button {
   margin-top: 12px;
@@ -1315,4 +1373,32 @@ header small {
     max-width: 100%;
   }
 }
+
+.compactHome header,.scope { margin-bottom:8px }
+.compactHome header > div:first-child { display:flex; align-items:center; gap:14px }
+.compactHome h2 { font-size:20px }
+.compactHome :deep(.el-tabs__item) { height:38px }
+.compactHome :deep(.el-tabs__header) { margin-bottom:10px }
+.compactHome .el-tabs { padding:0 15px 8px }
+.rail-name { font-size:14px; line-height:16px }
+.rail-name small { line-height:15px; font-size:12px }
+.week,.faces,.candidates { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px }
+.week button,.candidates button { font:inherit; cursor:pointer; background:var(--el-bg-color); color:inherit; border:1px solid var(--el-border-color); border-radius:9px; padding:6px }
+.week .selected,.week button:hover,.candidates button:hover { border-color:var(--el-color-primary); background:var(--el-color-primary-light-9); color:var(--el-color-primary) }
+.complete { color:var(--el-color-success) }
+.summary { margin:6px 0 }
+.overview { overflow:auto }
+.rail { display:grid; grid-template-columns:100px 1fr 75px; align-items:center; gap:8px; min-width:760px; border-top:1px solid var(--el-border-color-lighter); padding:2px 0 }
+.rail .el-button { margin:0; display:block; font-size:12px; height:16px; padding:0 }
+.faces { grid-template-columns:repeat(10,minmax(0,1fr)); justify-items:center; align-items:center }
+.face,.gap { padding:0; border:0; border-radius:50%; width:min(100%,clamp(32px,calc((100dvh - 360px)/var(--rows) - 5px),90px)); aspect-ratio:1; display:grid; place-items:center; background:var(--el-fill-color-light); color:var(--el-text-color-placeholder); font-size:12px }
+.face { cursor:pointer; background:black; transition:transform .14s }
+.face:hover,.face:focus-visible { transform:scale(1.13); outline:2px solid var(--el-color-primary) }
+.face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }
+.changed { outline:2px solid var(--el-color-success) }
+.portrait { width:86px }
+.candidates { grid-template-columns:repeat(5,1fr); margin-top:12px }
+.candidates img { margin-bottom:4px }
+.short { color:var(--el-color-warning) }
+@media(max-width:950px) { .week { overflow:auto; grid-template-columns:repeat(7,105px) } }
 </style>

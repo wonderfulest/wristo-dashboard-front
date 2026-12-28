@@ -105,3 +105,32 @@ test('removing the last card stages an empty row, supports undo and saves only t
   assert.equal(context.revision.value,6)
   assert.deepEqual(context.removals.value,[])
 })
+
+test('generate uses the selected scope and published version, refreshes dates and reports shortages', async () => {
+  const code = ts.transpileModule(source.slice(source.indexOf('async function readWeek('), source.indexOf('function setRow(')), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const params = { day: '2026-12-31', platform: 'wechat', device: 7 }
+  const calls = []
+  const context = {
+    run: fn => fn(), endpoint: '/home', scope: () => params, week: { value: { version: 9 } },
+    instance: {
+      async post(url, body, options) {
+        assert.equal(body, null)
+        assert.deepEqual(options.params, { ...params, version: 9 })
+        calls.push(url)
+        return true
+      },
+      async get(url) { calls.push(url); return { version: 9 } },
+    },
+    data: x => x, dailyRequest: async (changes, save) => calls.push([changes, save]),
+    previewRows: { value: [{ products: [1] }] }, target: () => 2,
+    ElMessage: { warning: () => calls.push('short'), success: () => calls.push('full') },
+  }
+  const generate = new Function(...Object.keys(context), code + '\nreturn generateDay')(...Object.values(context))
+  await generate()
+  assert.deepEqual(calls, ['/home/generate', '/home/week', [{}, false], 'short'])
+  context.previewRows.value[0].products.push(2)
+  await generate()
+  assert.equal(calls.at(-1), 'full')
+})
