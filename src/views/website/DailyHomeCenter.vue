@@ -77,7 +77,7 @@
               {{ item.name }}（{{ item.appId }}） · {{ item.pool ? '移出「' + item.pool + '」' : '仅移出当前栏目' }}
             </div>
           </el-alert>
-          <div class="overview" :style="{ '--rows': Math.max(1, previewRows.length) }">
+          <div class="overview">
             <section v-for="s in previewRows" :key="s.key" class="rail">
               <div class="rail-name">
                 <b>{{ rowTitle(s.key) }}</b>
@@ -98,7 +98,7 @@
               </div>
             </section>
           </div>
-          <el-dialog v-model="editorOpen" width="490px" :title="result.editable ? '编辑单个应用' : '查看应用'" append-to-body>
+          <el-dialog v-model="editorOpen" width="min(680px, 94vw)" :title="result.editable ? '编辑单个应用' : '查看应用'" append-to-body>
             <template v-if="editing">
               <div class="line">
                 <img class="portrait" :src="imageOf(editing.card)" />
@@ -1387,18 +1387,32 @@ header small {
 .week .selected,.week button:hover,.candidates button:hover { border-color:var(--el-color-primary); background:var(--el-color-primary-light-9); color:var(--el-color-primary) }
 .complete { color:var(--el-color-success) }
 .summary { margin:6px 0 }
-.overview { overflow:auto }
-.rail { display:grid; grid-template-columns:100px 1fr 75px; align-items:center; gap:8px; min-width:760px; border-top:1px solid var(--el-border-color-lighter); padding:2px 0 }
+.overview { overflow:auto; padding-block:28px }
+.rail { display:grid; grid-template-columns:100px 1fr 75px; align-items:center; gap:8px; min-width:1045px; border-top:1px solid var(--el-border-color-lighter); padding:2px 0 }
 .rail .el-button { margin:0; display:block; font-size:12px; height:16px; padding:0 }
 .faces { grid-template-columns:repeat(10,minmax(0,1fr)); justify-items:center; align-items:center }
-.face,.gap { padding:0; border:0; border-radius:50%; width:min(100%,clamp(32px,calc((100dvh - 360px)/var(--rows) - 5px),90px)); aspect-ratio:1; display:grid; place-items:center; background:var(--el-fill-color-light); color:var(--el-text-color-placeholder); font-size:12px }
-.face { cursor:pointer; background:black; transition:transform .14s }
-.face:hover,.face:focus-visible { transform:scale(1.13); outline:2px solid var(--el-color-primary) }
+.face,.gap { padding:0; border:0; border-radius:50%; width:min(100%,120px); aspect-ratio:1; display:grid; place-items:center; background:var(--el-fill-color-light); color:var(--el-text-color-placeholder); font-size:12px }
+.face { cursor:pointer; background:black }
+.face:hover,.face:focus-visible { outline:2px solid var(--el-color-primary) }
 .face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }
 .changed { outline:2px solid var(--el-color-success) }
-.portrait { width:86px }
+.portrait { width:min(132px,32vw); flex:none }
 .candidates { grid-template-columns:repeat(5,1fr); margin-top:12px }
 .candidates img { margin-bottom:4px }
+.face img,.portrait,.candidates img {
+  position:relative;
+  pointer-events:none;
+  transition:transform .16s ease;
+}
+.portrait { pointer-events:auto }
+.face:is(:hover,:focus-visible) img,.portrait:hover,.candidates button:is(:hover,:focus-visible) img {
+  z-index:2;
+  transform:scale(1.4);
+  box-shadow:0 4px 16px #0004;
+}
+@media(max-width:640px) {
+  .candidates { grid-template-columns:repeat(auto-fit,minmax(88px,1fr)) }
+}
 .short { color:var(--el-color-warning) }
 @media(max-width:950px) { .week { overflow:auto; grid-template-columns:repeat(7,105px) } }
 </style>
