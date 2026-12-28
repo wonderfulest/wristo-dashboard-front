@@ -150,7 +150,7 @@
       </el-tab-pane>
       <el-tab-pane label="推荐产品池" name="pool">
         <p>
-          小程序首页按「发布与记录」中的推荐池占比分配每个栏目的位置。每日指定池栏目从指定池选品，自动栏目使用所有适用池。点击「查看更多」后保持原排序。
+          首页所有栏目仅展示推荐池内的产品，不足时不从池外补位。每日指定池栏目从指定池选品，自动栏目使用所有适用池。点击「查看更多」后保持原排序。
         </p>
         <div class="bar">
           <el-select v-model="pool" filterable allow-create default-first-option placeholder="选择或新建池">
@@ -329,7 +329,7 @@
           <el-table-column label="推荐产品池" min-width="190">
             <template #default="{ row: s }">
               <el-select v-model="s.pool">
-                <el-option label="自动 · 全部上架产品" value="@catalog" />
+                <el-option label="自动 · 所有适用推荐池" value="@catalog" />
                 <el-option v-for="p in pools" :key="p" :value="p" />
               </el-select>
             </template>
@@ -412,10 +412,8 @@
             <el-switch v-model="cfg[k]" />
           </label>
         </div>
-        <h3>小程序首页推荐池占比</h3>
-        <el-input-number v-model="cfg.poolPercent" :min="0" :max="100" :precision="0" /> %
-        <p v-if="cfg.poolPercent === 100">只展示适用的推荐池产品。产品不足时少展示，空栏目隐藏。</p>
-        <p v-else>每 10 个位置优先安排 {{ Math.round(cfg.poolPercent / 10) }} 个推荐池产品，其余及缺额用普通产品补齐。0% 仅展示普通产品。</p>
+        <h3>首页推荐范围</h3>
+        <p>所有栏目仅展示适用的推荐池产品。产品不足时少展示，空栏目隐藏。</p>
         <small>按栏目分配，适用于所有符合机型和版本条件的小程序用户。国内站共用每日推荐快照。</small>
         <h3>其他平台灰度范围</h3>
         <small>网站版本标识为 web。机型和客户端版本限制也适用于小程序。</small>
@@ -627,7 +625,7 @@ const createDraft = () => ({
   metrics: false,
   visualDiversity: false,
   visualPersonalization: false,
-  poolPercent: 0,
+  poolPercent: 100,
   percent: 0,
   devices: [] as number[],
   builds: [] as string[],
@@ -815,14 +813,12 @@ const day = ref(new Date(Date.now() + 28800000).toISOString().slice(0, 10)),
 const cards = computed(() => result.value?.sections.flatMap((s) => s.products) || [])
 function reason(key: string, appId: number) {
   if (currentOrder.value[key]?.includes(appId)) return '待保存'
-  if (key === 'newest') return '按上架时间'
+  if (key === 'newest') return '仅推荐池，按上架时间倒序'
   if (key.startsWith('category:')) return '分类榜单'
   const source = cfg.value.sections.find((s) => s.key === key && ['all', platform.value].includes(s.platform))?.pool
-  if (platform.value === 'wechat' && source === '@catalog') {
-    return cfg.value.entries.some((e) => e.appId === appId) ? '推荐池抽取' : '普通产品'
-  }
+  if (source === '@catalog') return '推荐池抽取'
   const item = cfg.value.entries.find((e) => e.pool === source && e.appId === appId)
-  return item ? item.pool + ' · 权重 ' + item.weight : platform.value === 'wechat' ? '普通产品' : '自动抽取'
+  return item ? item.pool + ' · 权重 ' + item.weight : '推荐池抽取'
 }
 function parse(raw: string) {
   const list = raw
@@ -871,7 +867,7 @@ function normalizeDraft(draft: State['draft']) {
   return {
     ...createDraft(),
     ...draft,
-    poolPercent: draft.poolPercent ?? draft.percent ?? 0,
+    poolPercent: 100,
     visualDiversity: draft.visualDiversity ?? false,
     visualPersonalization: draft.visualPersonalization ?? false,
   }
@@ -937,7 +933,7 @@ const previewRows = computed(() => {
     .map(key => rows.find(row => row.key === key) || { key, products: [] })
 })
 
-const showAuthors = ref(false)
+const showAuthors = ref(true)
 const authors = ref<Record<number, string>>({})
 watch(() => {
   if (!showAuthors.value) return []
@@ -981,7 +977,7 @@ watch(() => {
     await Promise.all(Array.from({ length: Math.min(4, pending.length) }, loadOwner))
     if (stale) return
   }
-})
+}, { immediate: true })
 
 type Week = { start:string; today:string; version:number; generate:boolean; targets:Record<string,number>; days:Record<string,number> }
 const week = ref<Week>()
@@ -1044,7 +1040,7 @@ function setRow(key: string, ids: number[]) {
 
 function canAppend(row: Row, id: number, priority: Set<number>) {
   const percent = result.value?.poolPercent ?? -1
-  if (platform.value !== 'wechat' || percent < 0 || !priority.has(id)) return true
+  if (row.key === 'newest' || platform.value !== 'wechat' || percent < 0 || !priority.has(id)) return true
   return row.products.filter(p => priority.has(p.appId)).length < Math.round(target(row.key) * percent / 100)
 }
 
@@ -1475,10 +1471,11 @@ header small {
 .add-slot:hover { background:var(--el-color-primary-light-9) }
 .face { cursor:pointer; background:black }
 .face { position:relative }
+.faces:has(.face-author) { padding-top:6px }
 .face-author {
-  position:absolute; top:0; right:0; z-index:3; max-width:100%; box-sizing:border-box;
-  padding:1px 5px; border-radius:5px; background:rgba(15,23,42,.88); color:white;
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:17px;
+  position:absolute; top:-6px; right:-2px; z-index:3; max-width:80%; box-sizing:border-box;
+  padding:0 4px; font-size:11px; border-radius:5px; background:rgba(15,23,42,.88); color:white;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:15px;
 }
 .face:hover,.face:focus-visible { outline:2px solid var(--el-color-primary) }
 .face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }

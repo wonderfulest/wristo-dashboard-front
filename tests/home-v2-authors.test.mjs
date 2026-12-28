@@ -9,7 +9,7 @@ const code = ts.transpileModule(source.slice(source.indexOf('const showAuthors =
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText
 
-test('authors load only on demand and reuse results across recommendation changes', async () => {
+test('authors load by default and reuse results across recommendation changes', async () => {
   const requests = []
   const rows = ref([{ products: [{ appId: 1 }, { appId: 1 }] }])
   const instance = { get: async url => {
@@ -21,12 +21,15 @@ test('authors load only on demand and reuse results across recommendation change
   } }
   const { showAuthors, authors } = new Function('ref', 'watch', 'previewRows', 'tab', 'instance', 'endpoint', 'data', 'details',
     code + '\nreturn { showAuthors, authors }')(ref, watch, rows, ref('preview'), instance, '', value => value, ref({}))
-  assert.equal(showAuthors.value, false)
-  assert.deepEqual(requests, [])
-  showAuthors.value = true
+  assert.equal(showAuthors.value, true)
   await nextTick()
   assert.equal(authors.value[1], 'Alice')
+  showAuthors.value = false
+  await nextTick()
   rows.value[0].products.push({ appId: 2 })
+  await nextTick()
+  assert.deepEqual(requests, [[1]])
+  showAuthors.value = true
   await nextTick()
   await nextTick()
   assert.deepEqual(requests, [[1], [2], '/admin/products/get-by-appid/2?populate=user'])
