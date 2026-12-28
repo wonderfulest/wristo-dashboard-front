@@ -2,6 +2,7 @@ export interface PromoterCouponVO {
   id: number
   couponCode: string
   promoterId: number
+  promoterUserId?: number
   campaignId?: number | null
   description?: string | null
   discountType: string
@@ -13,7 +14,6 @@ export interface PromoterCouponVO {
   status?: number | null
   expireAt?: string | null
   createdAt?: string | null
-  updatedAt?: string | null
 }
 
 export interface PromoterCouponQueryDTO {
@@ -27,7 +27,7 @@ export interface PromoterCouponQueryDTO {
 
 export interface PromoterCouponCreateDTO {
   couponCode: string
-  promoterId: number
+  promoterUserId: number
   campaignId?: number | null
   description?: string | null
   discountType: string
@@ -41,15 +41,10 @@ export interface PromoterCouponCreateDTO {
 export interface PromoterCouponUpdateDTO {
   id: number
   couponCode?: string
-  promoterId?: number | null
-  campaignId?: number | null
+  promoterUserId?: number
   description?: string | null
-  discountType?: string
-  discountValue?: number
-  paddleDiscountId?: string | null
-  commissionRate?: number
   maxUse?: number | null
-  usedCount?: number | null
   status?: number | null
   expireAt?: string | null
+  clearExpireAt?: boolean
 }

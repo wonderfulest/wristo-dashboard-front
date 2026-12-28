@@ -118,6 +118,12 @@ export const topMenus: TopMenuGroup[] = [
         path: '/dashboard/sales',
       },
       {
+        key: 'dashboard-revenue',
+        title: '收入洞察',
+        icon: 'DataAnalysis',
+        path: '/dashboard/revenue',
+      },
+      {
         key: 'dashboard-activations',
         title: '激活分析',
         icon: 'Histogram',

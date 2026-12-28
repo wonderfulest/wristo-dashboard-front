@@ -115,7 +115,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="purchasedAppCount" label="购买应用数量" v-if="visibleColumn('购买应用数量')" width="174" align="right">
-        <template #header><el-tooltip content="有效单应用购买记录，按应用去重；不含退款和套装订单">购买应用数量</el-tooltip></template>
+        <template #header><el-tooltip content="按当前邮箱匹配买家，订单已记录买家账号时需同时匹配。按应用去重，排除退款和套装订单。">购买应用数量</el-tooltip></template>
         <template #default="{ row }"><UserMetricBadge :value="row.purchasedAppCount" />
           <el-button v-if="row.purchasedAppCount > 0" link type="primary" style="margin-left:8px"
             :disabled="normalizeStatus(row.status) !== 1 || String(row.isDeleted) === '1' || !row.email || !row.emailVerified"

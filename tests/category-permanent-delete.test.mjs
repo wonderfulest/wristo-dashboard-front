@@ -25,6 +25,7 @@ function load({ confirm = async () => {}, response = { code: 0, data: true } } =
     if (name === 'vue-router') return { useRouter: () => ({}) }
     if (name === 'element-plus') return element
     if (name === '@/api/category') return api
+    if (name === '@/composables/useCategoryThumbnail') return { useCategoryThumbnail: () => ({}) }
     return {}
   } })
   return { ...exports, calls, successes, errors, confirmations }

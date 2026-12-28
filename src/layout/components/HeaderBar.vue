@@ -72,8 +72,7 @@ const user = useUserStore(),
   router = useRouter()
 const name = computed(() => user.userInfo?.nickname || user.userInfo?.username || 'Wristo')
 async function logout() {
-  await user.logout()
-  redirectToSsoLogin('dashboard')
+  if (await user.logout()) redirectToSsoLogin('dashboard')
 }
 const visible = ref(false),
   query = ref(''),

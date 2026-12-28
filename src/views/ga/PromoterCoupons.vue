@@ -54,7 +54,9 @@
       <el-table-column prop="promoterId" label="推广员ID" width="120" />
       <el-table-column prop="discountType" label="折扣类型" width="120" />
       <el-table-column prop="discountValue" label="折扣值" width="120" />
-      <el-table-column prop="commissionRate" label="佣金比例" width="120" />
+      <el-table-column prop="commissionRate" label="佣金比例" width="120">
+        <template #default="{ row }">{{ row.commissionRate }}%</template>
+      </el-table-column>
       <el-table-column prop="maxUse" label="最大使用次数" width="140" />
       <el-table-column prop="usedCount" label="已使用次数" width="120" />
       <el-table-column prop="status" label="状态" width="120">
@@ -65,9 +67,6 @@
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" width="180">
         <template #default="{ row }">{{ fmtDate(row.createdAt) }}</template>
-      </el-table-column>
-      <el-table-column prop="updatedAt" label="更新时间" width="180">
-        <template #default="{ row }">{{ fmtDate(row.updatedAt) }}</template>
       </el-table-column>
     </el-table>
 
@@ -87,7 +86,7 @@
       <div v-loading="editLoading">
         <el-form :model="editForm" label-width="100px">
           <el-form-item label="口令" required>
-            <el-input v-model="editForm.couponCode" placeholder="输入或生成推广口令">
+            <el-input v-model="editForm.couponCode" maxlength="32" placeholder="输入或生成推广口令">
               <template #append>
                 <el-input-number
                   v-model="generateLength"
@@ -110,10 +109,10 @@
             </el-input>
           </el-form-item>
           <el-form-item label="描述">
-            <el-input v-model="editForm.description" type="textarea" :rows="2" />
+            <el-input v-model="editForm.description" type="textarea" :rows="2" maxlength="32" />
           </el-form-item>
-          <el-form-item label="推广员ID" required>
-            <UserSelect v-model="editForm.promoterId" placeholder="搜索用户作为推广员" />
+          <el-form-item label="推广员账号" required>
+            <UserSelect v-model="editForm.promoterUserId" :role-authorities="['ROLE_PROMOTER']" placeholder="搜索推广员账号" />
           </el-form-item>
           <el-form-item label="折扣类型" required>
             <el-select v-model="editForm.discountType" placeholder="折扣类型" disabled style="width: 200px">
@@ -139,12 +138,12 @@
             <el-input-number
               v-model="editForm.commissionRate"
               :min="0"
-              :max="1"
+              :max="100"
               :step="0.01"
               style="width: 200px"
               disabled
             />
-            <span style="margin-left: 8px">（0.3 = 30%）</span>
+            <span style="margin-left: 8px">%</span>
           </el-form-item>
           <el-form-item label="最大使用次数">
             <el-input-number v-model="editForm.maxUse" :min="1" :step="1" style="width: 200px" />
@@ -159,21 +158,20 @@
               type="datetime"
               placeholder="请选择到期时间"
               format="YYYY-MM-DD HH:mm:ss"
-              value-format="YYYY-MM-DDTHH:mm:ss"
               style="width: 260px"
             />
           </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="editForm.status" placeholder="请选择">
-              <el-option label="启用" value="1" />
-              <el-option label="禁用" value="0" />
+              <el-option label="启用" :value="1" />
+              <el-option label="禁用" :value="0" />
             </el-select>
           </el-form-item>
         </el-form>
       </div>
       <template #footer>
         <el-button @click="editDialogVisible = false">取 消</el-button>
-        <el-button type="primary" :loading="saveLoading" @click="handleSave">保 存</el-button>
+        <el-button type="primary" :loading="saveLoading" :disabled="editLoading || generateLoading" @click="handleSave">保 存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -220,7 +218,8 @@ const pageData = reactive<PageResponse<PromoterCouponVO>>({
 
 const DEFAULT_DISCOUNT_TYPE = 'PERCENT'
 const DEFAULT_DISCOUNT_VALUE = 10
-const DEFAULT_COMMISSION_RATE = 0.3
+// API and promoter_coupon.commission_rate store percentage points.
+const DEFAULT_COMMISSION_RATE = 30
 
 const discountTypeOptions = [
   { label: '百分比折扣（PERCENT）', value: DEFAULT_DISCOUNT_TYPE },
@@ -245,15 +244,18 @@ const buildDto = (pageNum: number): PromoterCouponQueryDTO => {
     pageSize: pageSize.value,
     couponCodeLike: couponCodeLike.value.trim() || null,
     promoterId: parsePromoterId(promoterIdInput.value),
-    status: status.value || null,
-    orderBy: 'id desc',
+    status: status.value ?? null,
+    orderBy: 'id:desc',
   }
 }
 
+let queryRevision = 0
 const load = async (pageNum = 1) => {
+  const revision = ++queryRevision
   try {
     loading.value = true
     const res = await fetchPromoterCouponPage(buildDto(pageNum))
+    if (revision !== queryRevision) return
     if (res.code === 0 && res.data) {
       pageData.pageNum = res.data.pageNum
       pageData.pageSize = res.data.pageSize
@@ -268,12 +270,13 @@ const load = async (pageNum = 1) => {
       pageData.pages = 0
     }
   } catch (e: any) {
+    if (revision !== queryRevision) return
     pageData.list = []
     pageData.total = 0
     pageData.pages = 0
     ElMessage.error(e?.msg || e?.message || '加载失败')
   } finally {
-    loading.value = false
+    if (revision === queryRevision) loading.value = false
   }
 }
 
@@ -303,21 +306,26 @@ const handleCurrentChange = (page: number) => {
 
 const generateLength = ref(4)
 const generateLoading = ref(false)
+let editRevision = 0
 
 const handleGenerateCode = async () => {
+  if (generateLoading.value || saveLoading.value || editLoading.value) return
+  const revision = editRevision
+  const originalCode = editForm.couponCode
   const len = generateLength.value || 4
   try {
     generateLoading.value = true
     const res = await generateCouponCode(len)
+    if (revision !== editRevision || editForm.couponCode !== originalCode || !editDialogVisible.value) return
     if (res.code === 0 && typeof res.data === 'string') {
       editForm.couponCode = res.data
     } else {
       ElMessage.error(res.msg || '生成口令失败')
     }
   } catch (e: any) {
-    ElMessage.error(e?.msg || e?.message || '生成口令失败')
+    if (revision === editRevision) ElMessage.error(e?.msg || e?.message || '生成口令失败')
   } finally {
-    generateLoading.value = false
+    if (revision === editRevision) generateLoading.value = false
   }
 }
 
@@ -326,148 +334,137 @@ const isCreate = ref(true)
 const editLoading = ref(false)
 const saveLoading = ref(false)
 
-// 本地表单模型，保存时再映射到后端 DTO
-const editForm = reactive<any>({
+const blankForm = () => ({
   id: undefined as number | undefined,
   couponCode: '',
-  promoterId: undefined as number | undefined,
-  campaignId: null as number | null,
+  promoterUserId: undefined as number | undefined,
   discountType: DEFAULT_DISCOUNT_TYPE,
-  discountValue: DEFAULT_DISCOUNT_VALUE as number | null,
+  discountValue: DEFAULT_DISCOUNT_VALUE,
   description: '',
   paddleDiscountId: '',
-  commissionRate: DEFAULT_COMMISSION_RATE as number | null,
+  commissionRate: DEFAULT_COMMISSION_RATE,
   maxUse: 100000 as number | null,
-  usedCount: null as number | null,
   status: 1,
-  expireAt: '' as string | null,
+  expireAt: null as Date | null,
 })
+const editForm = reactive(blankForm())
+let original: PromoterCouponVO | undefined
 
-const resetEditForm = () => {
-  editForm.id = undefined
-  editForm.couponCode = ''
-  editForm.promoterId = undefined
-  editForm.campaignId = null
-  editForm.discountType = DEFAULT_DISCOUNT_TYPE
-  editForm.discountValue = DEFAULT_DISCOUNT_VALUE
-  editForm.description = ''
-  editForm.paddleDiscountId = ''
-  editForm.commissionRate = DEFAULT_COMMISSION_RATE
-  editForm.maxUse = 100000
-  editForm.usedCount = null
-  editForm.status = 1
-  editForm.expireAt = ''
-}
-
-// 当口令变更时，自动生成描述：Promoter coupon ${code}
 watch(
   () => editForm.couponCode,
-  (val: string, oldVal: string) => {
+  (val, oldVal) => {
+    if (!isCreate.value) return
     const prefix = 'Promoter coupon '
-    const desc: string = editForm.description || ''
-
-    // 当前描述为空，或为基于旧口令的默认描述时，才自动覆盖
-    const isOldAuto = !desc || desc === `${prefix}${oldVal ?? ''}`
-
-    if (!val) {
-      if (isOldAuto) editForm.description = ''
-      return
+    if (!editForm.description || editForm.description === prefix + oldVal) {
+      editForm.description = val && val.length + prefix.length <= 32 ? prefix + val : ''
     }
-
-    if (isOldAuto) {
-      editForm.description = `${prefix}${val}`
-    }
-  }
+  },
 )
 
-const openCreateDialog = () => {
-  isCreate.value = true
-  resetEditForm()
+const beginEdit = (creating: boolean) => {
+  editRevision++
+  original = undefined
+  isCreate.value = creating
+  editLoading.value = !creating
+  generateLoading.value = false
+  saveLoading.value = false
+  Object.assign(editForm, blankForm())
   editDialogVisible.value = true
+  return editRevision
 }
 
+const openCreateDialog = () => beginEdit(true)
+
 const openEditDialog = async (id: number) => {
+  const revision = beginEdit(false)
   try {
-    isCreate.value = false
-    editDialogVisible.value = true
-    editLoading.value = true
-    resetEditForm()
     const res = await getPromoterCouponById(id)
-    if (res.code === 0 && res.data) {
-      editForm.id = res.data.id
-      editForm.couponCode = res.data.couponCode
-      editForm.promoterId = (res.data.promoterId as number | null | undefined) ?? undefined
-      editForm.campaignId = (res.data.campaignId as number | null | undefined) ?? null
-      editForm.discountType = res.data.discountType || ''
-      editForm.discountValue = (res.data.discountValue as number | null | undefined) ?? null
-      editForm.description = (res.data.description as string | null | undefined) ?? ''
-      editForm.paddleDiscountId = (res.data.paddleDiscountId as string | null | undefined) ?? ''
-      editForm.commissionRate = (res.data.commissionRate as number | null | undefined) ?? null
-      editForm.maxUse = (res.data.maxUse as number | null | undefined) ?? null
-      editForm.usedCount = (res.data.usedCount as number | null | undefined) ?? null
-      editForm.status = (res.data.status as number | null | undefined) ?? 1
-      editForm.expireAt = (res.data.expireAt as string | null | undefined) ?? ''
-    }
+    if (revision !== editRevision || !editDialogVisible.value) return
+    if (res.code !== 0 || res.data?.id !== id) throw new Error(res.msg || '找不到推广口令')
+    original = res.data
+    Object.assign(editForm, {
+      id,
+      couponCode: original.couponCode,
+      promoterUserId: original.promoterUserId,
+      discountType: original.discountType,
+      discountValue: original.discountValue,
+      description: original.description || '',
+      paddleDiscountId: original.paddleDiscountId || '',
+      commissionRate: original.commissionRate,
+      maxUse: original.maxUse ?? null,
+      status: original.status ?? 1,
+      expireAt: original.expireAt ? new Date(original.expireAt) : null,
+    })
   } catch (e: any) {
+    if (revision !== editRevision) return
+    editDialogVisible.value = false
     ElMessage.error(e?.msg || e?.message || '加载口令详情失败')
   } finally {
-    editLoading.value = false
+    if (revision === editRevision) editLoading.value = false
   }
 }
 
 const handleSave = async () => {
-  if (!editForm.couponCode.trim()) {
-    ElMessage.warning('口令不能为空')
+  if (saveLoading.value || editLoading.value || generateLoading.value || !editDialogVisible.value) return
+  const couponCode = editForm.couponCode.trim()
+  if (!/^[a-zA-Z0-9]{1,32}$/.test(couponCode)) {
+    ElMessage.warning('口令应为 1 至 32 位字母或数字')
     return
   }
-  if (editForm.promoterId == null) {
-    ElMessage.warning('请选择推广员')
+  const promoterUserId = editForm.promoterUserId
+  if (!promoterUserId) {
+    ElMessage.warning('请选择推广员账号')
     return
   }
-  // 折扣类型 / 折扣值 / 佣金比例使用固定默认值
+  const revision = editRevision
+  const creating = isCreate.value
   try {
     saveLoading.value = true
-    if (isCreate.value) {
+    const description = editForm.description.trim()
+    const expireAt = editForm.expireAt?.toISOString()
+    const { maxUse, status } = editForm
+    if (creating) {
       const dto: PromoterCouponCreateDTO = {
-        couponCode: editForm.couponCode.trim(),
-        promoterId: Number(editForm.promoterId),
-        campaignId: editForm.campaignId ?? null,
+        couponCode, promoterUserId, description: description || null,
         discountType: DEFAULT_DISCOUNT_TYPE,
         discountValue: DEFAULT_DISCOUNT_VALUE,
-        description: editForm.description?.trim() || null,
         commissionRate: DEFAULT_COMMISSION_RATE,
-        maxUse: editForm.maxUse != null ? Number(editForm.maxUse) : null,
-        status: typeof editForm.status === 'number' ? editForm.status : null,
-        expireAt: editForm.expireAt || null,
+        maxUse, status, expireAt,
       }
       const res = await createPromoterCoupon(dto)
-      if (res.code === 0) ElMessage.success('创建成功')
+      if (res.code !== 0) throw new Error(res.msg || '新建失败')
     } else {
-      if (!editForm.id) return
-      const dto: PromoterCouponUpdateDTO = {
-        id: editForm.id,
-        couponCode: editForm.couponCode.trim(),
-        promoterId: editForm.promoterId != null ? Number(editForm.promoterId) : undefined,
-        campaignId: editForm.campaignId ?? undefined,
-        discountType: DEFAULT_DISCOUNT_TYPE,
-        discountValue: DEFAULT_DISCOUNT_VALUE,
-        description: editForm.description?.trim() || undefined,
-        paddleDiscountId: editForm.paddleDiscountId?.trim() || undefined,
-        commissionRate: DEFAULT_COMMISSION_RATE,
-        maxUse: editForm.maxUse != null ? Number(editForm.maxUse) : undefined,
-        usedCount: editForm.usedCount != null ? Number(editForm.usedCount) : undefined,
-        status: typeof editForm.status === 'number' ? editForm.status : undefined,
-        expireAt: editForm.expireAt || undefined,
+      if (!original || original.id !== editForm.id) return
+      const dto: PromoterCouponUpdateDTO = { id: original.id }
+      if (couponCode !== original.couponCode) dto.couponCode = couponCode
+      if (promoterUserId !== original.promoterUserId) dto.promoterUserId = promoterUserId
+      if (description !== (original.description || '').trim()) dto.description = description
+      if (maxUse !== (original.maxUse ?? null)) {
+        if (maxUse == null) {
+          ElMessage.warning('请填写最大使用次数')
+          return
+        }
+        dto.maxUse = maxUse
+      }
+      if (status !== original.status) dto.status = status
+      if (expireAt && Date.parse(expireAt) !== Date.parse(original.expireAt || '')) dto.expireAt = expireAt
+      if (!expireAt && original.expireAt) dto.clearExpireAt = true
+      if (Object.keys(dto).length === 1) {
+        editDialogVisible.value = false
+        return
       }
       const res = await updatePromoterCoupon(dto)
-      if (res.code === 0) ElMessage.success('更新成功')
+      if (res.code !== 0) throw new Error(res.msg || '更新失败')
     }
-    editDialogVisible.value = false
+    if (revision === editRevision) {
+      ElMessage.success(creating ? '新建成功' : '更新成功')
+      editDialogVisible.value = false
+    }
     await load(currentPage.value)
   } catch (e: any) {
-    ElMessage.error(e?.msg || e?.message || '保存失败')
+    if (revision === editRevision) ElMessage.error(e?.msg || e?.message || '保存失败')
   } finally {
-    saveLoading.value = false
+    if (revision === editRevision) saveLoading.value = false
   }
 }
 

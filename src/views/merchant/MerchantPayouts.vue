@@ -32,23 +32,23 @@
     </ListSearchPanel>
 
     <div class="table-scroll" role="region" aria-label="商家结算表格，可横向滚动" tabindex="0">
-    <el-table :data="rows" style="width: 100%" :loading="loading">
+    <el-table :data="rows" style="width: 100%" v-loading="loading">
       <TableActionColumn>
         <template #default="{ row }">
           <el-button
             size="small"
             type="success"
-            :disabled="!canPay(row) || payLoadingId === row.userId"
+            :disabled="!canPay(row) || loading || payLoadingId !== null"
             :loading="payLoadingId === row.userId"
             @click="handlePay(row)"
             style="margin-left: 8px;"
-          >支付</el-button>
+          >登记已打款</el-button>
         </template>
       </TableActionColumn>
 
-      <el-table-column prop="id" label="ID" width="80" >
+      <el-table-column prop="userId" label="商户 ID" min-width="100">
         <template #default="{ row }">
-          {{ row.user?.id ?? row.id }}
+          {{ row.userId }}
         </template>
       </el-table-column>
       <el-table-column label="用户名" min-width="100">
@@ -122,7 +122,7 @@
 <script setup lang="ts">
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { pagePayouts, handlePayoutPaid, type PayoutPageQueryDTO } from '@/api/payout'
 import type { PayoutVO } from '@/types/payout'
@@ -131,6 +131,12 @@ import UserSelect from '@/components/users/UserSelect.vue'
 const loading = ref(false)
 const rows = ref<PayoutVO[]>([])
 const total = ref(0)
+let revision = 0
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  revision++
+})
 
 const query = ref<PayoutPageQueryDTO>({
   pageNum: 1,
@@ -155,19 +161,27 @@ const updateOrderBy = () => {
 }
 
 const fetchData = async () => {
+  if (disposed) return
+  const request = ++revision
   loading.value = true
   try {
-    const res = await pagePayouts(query.value)
-    if (res.code === 0 && res.data) {
+    const res = await pagePayouts({ ...query.value })
+    if (request !== revision) return
+    if (res.code === 0 && Array.isArray(res.data?.list)) {
       rows.value = res.data.list
       total.value = res.data.total
     } else {
+      rows.value = []
+      total.value = 0
       ElMessage.error(res.msg || '获取结算列表失败')
     }
-  } catch (e) {
+  } catch {
+    if (request !== revision) return
+    rows.value = []
+    total.value = 0
     ElMessage.error('获取结算列表失败')
   } finally {
-    loading.value = false
+    if (request === revision) loading.value = false
   }
 }
 
@@ -175,7 +189,7 @@ const statusType = (status?: string) => {
   switch ((status || '').toLowerCase()) {
     case 'paid':
       return 'success'
-    case 'pending':
+    case 'settled':
       return 'warning'
     case 'failed':
       return 'danger'
@@ -187,7 +201,7 @@ const statusType = (status?: string) => {
 const formatMoney = (val?: number) => {
   if (val == null) return '-'
 
-    return `${val.toFixed(2)}`
+  return Number.isFinite(Number(val)) ? Number(val).toFixed(2) : '-'
 }
 
 const formatDateTime = (date?: string) => {
@@ -223,43 +237,49 @@ const handleReset = () => {
     pageSize: query.value.pageSize,
     orderBy: 'total_income_to_date desc',
     userId: undefined,
-    username: undefined,
   }
   fetchData()
 }
 
-// 支付按钮可用性：仅当状态为 settled（兼容后端可能的拼写 'setteld'）
 const canPay = (row: PayoutVO) => {
-  const s = (row.payoutStatus || '').toLowerCase()
-  return s === 'settled' || s === 'setteld'
+  return row.payoutStatus === 'settled' && Number.isSafeInteger(row.userId) && row.userId > 0 &&
+    Boolean(row.paddlePayoutId?.trim()) && /^[A-Za-z]{3}$/.test(row.currencyCode || '') &&
+    Number.isFinite(Number(row.nextPayoutAmount)) && Number(row.nextPayoutAmount) > 0
 }
 
-// 当前支付中的 userId（用于行内 loading/disable）
 const payLoadingId = ref<number | null>(null)
-
 const handlePay = async (row: PayoutVO) => {
-  if (!canPay(row)) return
-  try {
-    await ElMessageBox.confirm(
-      `确认为用户 “${row.user?.username ?? row.userId}” 进行打款吗？`,
-      '确认支付',
-      { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
+  if (disposed || loading.value || payLoadingId.value !== null || !canPay(row) || !row.paddlePayoutId) return
+  const seen = revision
+  const userId = row.userId
+  const confirmation = {
+    paddlePayoutId: row.paddlePayoutId,
+    nextPayoutAmount: Number(row.nextPayoutAmount),
+    currencyCode: row.currencyCode
   }
-
-  payLoadingId.value = row.userId
+  payLoadingId.value = userId
   try {
-    const res = await handlePayoutPaid(row.userId)
-    if (res.code === 0 && res.data) {
-      ElMessage.success('打款成功')
-      fetchData()
+    try {
+      await ElMessageBox.confirm(
+        `请核对已完成的外部转账。商户 ${row.user?.username || '-'}（ID ${userId}），结算期 ${confirmation.paddlePayoutId}，金额 ${confirmation.currencyCode} ${formatMoney(confirmation.nextPayoutAmount)}。登记后将扣减账面余额，系统不会发起转账。`,
+        '登记已打款',
+        { type: 'warning', confirmButtonText: '已核对，登记', cancelButtonText: '取消' }
+      )
+    } catch {
+      return
     }
-  } catch (e) {
-    // axios 拦截器已提示错误
+    if (seen !== revision) return
+    try {
+      const res = await handlePayoutPaid(userId, confirmation)
+      if (disposed) return
+      if (res.code === 0 && res.data === true) ElMessage.success('已登记打款')
+      else ElMessage.error(res.msg || '打款登记失败，请核对结算状态')
+    } catch {
+      if (!disposed) ElMessage.warning('请核对最新结算状态，系统不会自动重试登记')
+    }
+    await fetchData()
   } finally {
-    payLoadingId.value = null
+    if (!disposed) payLoadingId.value = null
   }
 }
 </script>

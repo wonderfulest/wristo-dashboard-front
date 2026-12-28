@@ -170,6 +170,16 @@
           />
         </footer>
       </el-tab-pane>
+      <el-tab-pane label="视觉搜索与分类" name="visual" lazy>
+        <VisualCatalog
+          v-if="tab === 'visual'"
+          v-model:diversity="cfg.visualDiversity"
+          v-model:personal="cfg.visualPersonalization"
+          :pool="pool"
+          :ids="items.map(e => e.appId)"
+          @add="add(String($event))"
+        />
+      </el-tab-pane>
       <el-tab-pane label="栏目与型号" name="sections">
         <h3>栏目顺序</h3>
         <p>按顺序分配候选并去重。横幅只使用 HTTPS 图片。原有榜单与分类继续独立加载。</p>
@@ -477,6 +487,7 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import HomeImagePreview from './HomeImagePreview.vue'
 import HomeCacheManager from './HomeCacheManager.vue'
+import VisualCatalog from './VisualCatalog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import ListToolbar from '@/components/common/ListToolbar.vue'
@@ -530,13 +541,15 @@ const entry = (appId: number, pool: string, platform = 'all') => ({
   note: '',
   paused: false,
 })
-const cfg = ref({
+const createDraft = () => ({
   enabled: false,
   generate: false,
   ios: false,
   wechat: false,
   sync: false,
   metrics: false,
+  visualDiversity: false,
+  visualPersonalization: false,
   poolPercent: 0,
   percent: 0,
   devices: [] as number[],
@@ -547,6 +560,21 @@ const cfg = ref({
   entries: [] as ReturnType<typeof entry>[],
   sections: [section('featured', '官方精选'), section('discover', '@catalog')],
 })
+const cfg = ref(createDraft())
+const draftLabels: Record<keyof typeof cfg.value, string> = {
+  ...switches,
+  visualDiversity: '视觉多样性',
+  visualPersonalization: '个性化推荐',
+  poolPercent: '小程序首页推荐池占比',
+  percent: 'iOS / 网站用户灰度比例',
+  devices: '指定型号',
+  builds: '客户端版本',
+  testers: '测试安装标识',
+  excluded: '全局禁推',
+  rules: '型号权重规则',
+  entries: '推荐产品池',
+  sections: '首页栏目',
+}
 type Stat = { appId: number; platform: string; views: number; clicks: number }
 type State = {
   revision: number
@@ -763,9 +791,25 @@ async function run(fn: () => Promise<void>) {
     busy.value = false
   }
 }
+function normalizeDraft(draft: State['draft']) {
+  return {
+    ...createDraft(),
+    ...draft,
+    poolPercent: draft.poolPercent ?? draft.percent ?? 0,
+    visualDiversity: draft.visualDiversity ?? false,
+    visualPersonalization: draft.visualPersonalization ?? false,
+  }
+}
+function comparable(value: unknown) {
+  // JSON object order has no meaning. Order within a section or recommendation list does.
+  return JSON.stringify(value, (_, item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+    return Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
+  })
+}
 async function load() {
   const state = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
-  Object.assign(cfg.value, state.draft, { poolPercent: state.draft.poolPercent ?? state.draft.percent })
+  cfg.value = normalizeDraft(state.draft)
   excluded.value = cfg.value.excluded.join(', ')
   revision.value = state.revision
   models.value = state.models
@@ -829,12 +873,14 @@ async function save(publish: boolean, restore = 0, removal?: Entry) {
     } catch (e) {
       if ((e as ApiResponse<unknown>)?.code !== 409) throw e
       const latest = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
-      const local = payload
-      const changed = (Object.keys(local) as (keyof typeof local)[]).filter(
-        (key) => JSON.stringify(local[key]) !== JSON.stringify(latest.draft[key]),
-      )
+      const remote = normalizeDraft(latest.draft)
+      const keys = new Set([...Object.keys(payload), ...Object.keys(remote)] as (keyof typeof remote)[])
+      const changed = [...keys]
+        .filter(key => comparable(payload[key]) !== comparable(remote[key]))
+        .map(key => draftLabels[key] ?? key)
+      const summary = changed.length ? `差异项为${changed.join('、')}。` : '本页内容与最新草稿一致。'
       const reload = await ElMessageBox.confirm(
-        `本页基于草稿 ${revision.value}，最新草稿为 ${latest.revision}。差异字段为 ${changed.join('、') || '无'}。载入最新草稿会丢弃本页编辑。`,
+        `本页基于草稿 ${revision.value}，最新草稿为 ${latest.revision}。${summary}载入最新草稿会丢弃本页编辑。`,
         '草稿版本冲突',
         {
           type: 'warning',

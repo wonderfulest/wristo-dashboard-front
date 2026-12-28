@@ -348,6 +348,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/dashboard/revenue',
+      name: 'DashboardRevenue',
+      component: () => import('@/views/dashboard/RevenueInsights.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/dashboard/launch',
       name: 'DashboardLaunch',
       component: () => import('@/views/dashboard/LaunchStrategy.vue'),

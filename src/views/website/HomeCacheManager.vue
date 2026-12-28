@@ -13,6 +13,11 @@
         <el-button size="small" :loading="cacheLoading" @click="refreshMetrics">刷新统计</el-button>
       </div>
       <el-table v-if="cacheSettings" :data="cacheRows" max-height="45vh" size="small">
+        <TableActionColumn>
+          <template #default="{ row }">
+            <el-button link type="primary" :disabled="cacheLoading" @click="clearSelected(row.key)">清除</el-button>
+          </template>
+        </TableActionColumn>
         <el-table-column prop="label" label="缓存项目" min-width="144" />
         <el-table-column label="启用" width="66">
           <template #default="{ row }">
@@ -28,11 +33,6 @@
         </el-table-column>
         <el-table-column prop="rate" label="命中率" width="88" align="right" />
         <el-table-column prop="counts" label="命中 / 查询" min-width="128" align="right" />
-        <el-table-column label="操作" width="72" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" :disabled="cacheLoading" @click="clearSelected(row.key)">清除</el-button>
-          </template>
-        </el-table-column>
       </el-table>
       <p><el-text type="info">填 0 关闭，最长 86400 秒。保存后通常在 5 秒内生效。清除立即生效，保留累计统计。</el-text></p>
       <div class="cache-tools">
@@ -50,6 +50,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
+import TableActionColumn from '@/components/common/TableActionColumn.vue'
 import { getCatalogCache, saveCatalogCache, getCacheMetrics, clearCacheGroup, clearProductCache, type CacheGroup, type CacheMetrics, type CatalogCacheSettings } from '@/api/config'
 
 defineProps<{ clearing: boolean }>()

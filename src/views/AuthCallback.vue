@@ -31,12 +31,14 @@ onMounted(async () => {
     loading.value = false
     return
   }
+  const expectedToken = userStore.token
   try {
     const res: ApiResponse<SsoTokenResponseData> = await fetchSsoToken({
       code,
       clientId,
       redirectUri
     })
+    if (userStore.token !== expectedToken) return
     if (res.code === 0 && res.data?.accessToken) {
       const token = res.data.accessToken
       userStore.$reset()
@@ -62,6 +64,7 @@ onMounted(async () => {
       redirectToSsoLogin('dashboard')
     }
   } catch (e: any) {
+    if (userStore.token !== expectedToken) return
     error.value = e?.response?.data?.msg || e.message || '请求失败'
     redirectToSsoLogin('dashboard')
   } finally {
