@@ -15,6 +15,7 @@
         <small>当前发布 {{ history[0]?.version || '无' }} · {{ status }}</small>
       </div>
       <div class="line">
+        <el-switch v-if="tab === 'preview' || tab === 'pool'" v-model="showAuthors" active-text="显示作者" />
         <HomeCacheManager :clearing="clearingRails" @clear-home="clearRails" />
         <template v-if="tab === 'preview'">
           <el-tag v-if="dirty" type="warning">未保存</el-tag>
@@ -85,9 +86,10 @@
               </div>
               <div class="faces">
                 <button v-for="(card,index) in s.products" :key="card.appId" class="face"
-                  :class="{ changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
+                  :class="{ named: showAuthors, changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
                   :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
                   <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
+                  <span v-if="showAuthors" class="face-author" :title="authors[card.appId]">{{ authors[card.appId] || '—' }}</span>
                 </button>
                 <template v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i">
                   <button v-if="result.editable && result.choices[s.key]" type="button" class="gap add-slot"
@@ -240,6 +242,9 @@
                 </div>
               </div>
             </template>
+          </el-table-column>
+          <el-table-column v-if="showAuthors" label="作者" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">{{ details[row.appId]?.authorName || '—' }}</template>
           </el-table-column>
           <el-table-column v-if="visible('权重')" label="权重" width="112">
             <template #default="{ row }">
@@ -932,6 +937,26 @@ const previewRows = computed(() => {
     .map(key => rows.find(row => row.key === key) || { key, products: [] })
 })
 
+const showAuthors = ref(false)
+const authors = ref<Record<number, string>>({})
+watch(() => showAuthors.value && tab.value === 'preview'
+  ? previewRows.value.flatMap(row => row.products.map(card => card.appId))
+  : [], async (ids, _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  const missing = [...new Set(ids)].filter(id => !(id in authors.value))
+  try {
+    for (let i = 0; i < missing.length; i += 250) {
+      const batch = missing.slice(i, i + 250)
+      const info = data<Record<number, Detail>>(await instance.post(endpoint + '/cards', batch))
+      if (stale) return
+      for (const id of batch) authors.value[id] = info[id]?.authorName || ''
+    }
+  } catch {
+    if (!stale) ElMessage.warning('作者加载失败，请重新开启「显示作者」重试')
+  }
+})
+
 type Week = { start:string; today:string; version:number; generate:boolean; targets:Record<string,number>; days:Record<string,number> }
 const week = ref<Week>()
 const targetCount = computed(()=>Object.keys(week.value?.targets || {}).length)
@@ -1423,6 +1448,8 @@ header small {
 .add-slot { cursor:pointer; color:var(--el-color-primary); border:1px dashed currentColor }
 .add-slot:hover { background:var(--el-color-primary-light-9) }
 .face { cursor:pointer; background:black }
+.face.named { aspect-ratio:auto; background:transparent; border-radius:4px; grid-template-columns:minmax(0,1fr); gap:3px }
+.face-author { width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--el-text-color-regular); line-height:18px }
 .face:hover,.face:focus-visible { outline:2px solid var(--el-color-primary) }
 .face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }
 .changed { outline:2px solid var(--el-color-success) }
