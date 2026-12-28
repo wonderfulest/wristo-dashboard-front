@@ -4,7 +4,8 @@
       <div>
         <div class="line">
           <h2>首页推荐中心</h2>
-          <el-tag type="warning" round>草稿 V{{ revision }}</el-tag>
+          <el-tag v-if="tab === 'preview' && !draftPreview" type="success" round>每日快照</el-tag>
+          <el-tag v-else type="warning" round>草稿 V{{ revision }}</el-tag>
           <el-tooltip
             content="全部平台共用推荐规则。国际站与 iOS、国内站与小程序分别共用每日推荐。实际展示受机型、上架状态和安装链接限制。"
           >
@@ -15,19 +16,107 @@
       </div>
       <div class="line">
         <HomeCacheManager :clearing="clearingRails" @clear-home="clearRails" />
+        <template v-if="tab === 'preview'">
+          <el-tag v-if="dirty" type="warning">未保存</el-tag>
+          <el-button type="primary" :disabled="!dirty || busy" :icon="DocumentChecked" @click="saveDaily">保存</el-button>
+        </template>
+        <template v-else>
         <el-button
           :disabled="!ready"
           :icon="View"
-          @click="() => { tab = 'preview'; preview() }"
+          @click="showDraft"
         >
           预览草稿
         </el-button>
         <el-button :disabled="!ready" :icon="DocumentChecked" @click="save(false)">保存草稿</el-button>
         <el-button type="primary" :disabled="!ready" @click="save(true)">发布配置</el-button>
+        </template>
       </div>
     </header>
     <el-alert v-if="!ready" title="推荐服务未启用或读取失败，原首页继续工作" type="warning" :closable="false" />
-    <el-tabs v-else v-model="tab">
+    <el-tabs v-else v-model="tab" :before-leave="beforeTab">
+      <el-tab-pane label="首页推荐" name="preview">
+        <div class="bar">
+          <el-select :model-value="platform" @update:model-value="changeScope('platform', $event)">
+            <el-option label="iOS / 国际站" value="ios" />
+            <el-option label="小程序 / 国内站" value="wechat" />
+          </el-select>
+          <el-select filterable :model-value="device" @update:model-value="changeScope('device', $event)">
+            <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
+          </el-select>
+          <el-date-picker :model-value="day" @update:model-value="changeScope('day', $event)" value-format="YYYY-MM-DD" :clearable="false" />
+          <el-button :disabled="busy" @click="reloadDay">{{ draftPreview ? '返回首页推荐' : '刷新' }}</el-button>
+        </div>
+        <p>{{ draftPreview ? '配置草稿预览，尚未生效。' : '按北京时间每日一份快照。保存后立即更新所选平台、型号和日期，国内端会复核上架状态。' }}</p>
+        <el-empty v-if="!result" description="暂无快照，请检查发布配置或选择其他日期和型号" />
+        <template v-else>
+          <div class="metrics">
+            <div>
+              <small>通过初筛</small>
+              <b>{{ result.eligible }}</b>
+            </div>
+            <div>
+              <small>本次入选</small>
+              <b>{{ cards.length }}</b>
+            </div>
+            <div>
+              <small>与昨日重复</small>
+              <b>{{ cards.filter((c) => result?.ages[c.appId] === 1).length }}</b>
+            </div>
+          </div>
+          <el-alert v-if="!draftPreview && !result.editable" type="info" :closable="false"
+            title="当前快照只读。历史日期或未启用发布、同步的平台不可编辑。" />
+          <el-alert v-if="removals.length" type="warning" :closable="false">
+            <template #title>待移除 {{ removals.length }} 个应用，保存后当前快照立即更新。推荐池变动写入草稿，发布配置后影响后续选品。</template>
+            <div v-for="item in removals" :key="item.appId">
+              {{ item.name }}（{{ item.appId }}） · {{ item.pool ? '移出「' + item.pool + '」' : '仅移出当前栏目' }}
+            </div>
+          </el-alert>
+          <section v-for="s in previewRows" :key="s.key">
+            <div class="bar">
+              <h3>{{ titles[s.key] || (s.key === 'newest' ? '最新上架' : (result.titles[s.key] || s.key) + ' Top 10') }}</h3>
+              <div v-if="result.editable && result.choices?.[s.key]" class="bar">
+                <el-tag v-if="currentOrder[s.key]">已修改</el-tag>
+                <el-button :disabled="busy" @click="replaceRow(s)">换一批</el-button>
+                <el-button :disabled="busy || removals.some(r => r.key === s.key)" @click="setRow(s.key, [])">恢复自动</el-button>
+                <el-button v-if="currentOrder[s.key]" :disabled="busy" @click="undoRow(s.key)">撤销本栏修改</el-button>
+              </div>
+            </div>
+            <div class="grid" :class="{ banner: s.key === 'banner' }">
+              <div v-for="(card, index) in s.products" :key="card.appId">
+                <HomeImagePreview
+                  :src="
+                    s.key === 'banner'
+                      ? card.bannerImageUrl
+                      : card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
+                  "
+                />
+                <strong>{{ card.name }}</strong>
+                <div v-if="result.editable && result.choices?.[s.key]">
+                  <el-button link type="primary" :disabled="busy" @click="replaceRow(s, index)">换一个</el-button>
+                  <el-button link type="primary" :disabled="busy" @click="specify(s, index)">指定 ID</el-button>
+                  <el-popover trigger="click" placement="bottom" :width="260">
+                    <template #reference>
+                      <el-button link type="danger" :disabled="busy">移除</el-button>
+                    </template>
+                    <strong>{{ card.name }} · {{ card.appId }}</strong>
+                    <div v-for="membership in memberships.get(card.appId)" :key="membership.pool">
+                      <el-button link type="danger" :disabled="busy" @click="stageRemoval(s, card, membership.pool)">
+                        从「{{ membership.pool }}」移除
+                      </el-button>
+                      <small>{{ platforms[membership.platform as keyof typeof platforms] }}</small>
+                    </div>
+                    <el-button link :disabled="busy" @click="stageRemoval(s, card)">仅移出当前栏目</el-button>
+                    <p>保存后移出当前快照。移出推荐池会同步修改该池草稿，不影响其他池。</p>
+                  </el-popover>
+                </div>
+                <small>{{ card.appId }} · {{ reason(s.key, card.appId) }}</small>
+                <small>{{ result.ages[card.appId] ? result.ages[card.appId] + ' 天前入选' : '近七天未入选' }}</small>
+              </div>
+            </div>
+          </section>
+        </template>
+      </el-tab-pane>
       <el-tab-pane label="推荐产品池" name="pool">
         <p>
           小程序首页按「发布与记录」中的推荐池占比分配每个栏目的位置。每日指定池栏目从指定池选品，自动栏目使用所有适用池。点击「查看更多」后保持原排序。
@@ -276,59 +365,11 @@
           添加规则
         </el-button>
       </el-tab-pane>
-      <el-tab-pane label="预览草稿" name="preview">
-        <div class="bar">
-          <el-select v-model="platform">
-            <el-option label="iOS / 国际站" value="ios" />
-            <el-option label="小程序 / 国内站" value="wechat" />
-          </el-select>
-          <el-select filterable v-model="device">
-            <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
-          </el-select>
-          <el-date-picker v-model="day" value-format="YYYY-MM-DD" :clearable="false" />
-          <el-button type="primary" @click="preview">生成预览</el-button>
-        </div>
-        <p>按主目录模拟，国内端还会按本地目录复核。对比使用已生成的历史快照。</p>
-        <el-empty v-if="!result" description="选择平台、型号和日期后生成预览" />
-        <template v-else>
-          <div class="metrics">
-            <div>
-              <small>通过初筛</small>
-              <b>{{ result.eligible }}</b>
-            </div>
-            <div>
-              <small>本次入选</small>
-              <b>{{ cards.length }}</b>
-            </div>
-            <div>
-              <small>与昨日重复</small>
-              <b>{{ cards.filter((c) => result?.ages[c.appId] === 1).length }}</b>
-            </div>
-          </div>
-          <section v-for="s in result.sections" :key="s.key">
-            <h3>{{ titles[s.key] }}</h3>
-            <div class="grid" :class="{ banner: s.key === 'banner' }">
-              <div v-for="card in s.products" :key="card.appId">
-                <HomeImagePreview
-                  :src="
-                    s.key === 'banner'
-                      ? card.bannerImageUrl
-                      : card.rawImageUrl || card.garminImageUrl || card.heroFile?.url
-                  "
-                />
-                <strong>{{ card.name }}</strong>
-                <small>{{ card.appId }} · {{ reason(s.key, card.appId) }}</small>
-                <small>{{ result.ages[card.appId] ? result.ages[card.appId] + ' 天前入选' : '近七天未入选' }}</small>
-              </div>
-            </div>
-          </section>
-        </template>
-      </el-tab-pane>
       <el-tab-pane label="发布与记录" name="release">
         <el-alert
           type="info"
           :closable="false"
-          title="只有发布后才生效。关闭总开关即可回退原首页。小程序需要同时开启国内同步。"
+          title="保存草稿仅更新预览。发布或回滚后，系统每分钟检查新版本并自动刷新首页缓存。小程序需要同时开启国内同步。"
         />
         <h3>发布开关</h3>
         <div class="switches">
@@ -483,8 +524,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import HomeImagePreview from './HomeImagePreview.vue'
 import HomeCacheManager from './HomeCacheManager.vue'
 import VisualCatalog from './VisualCatalog.vue'
@@ -542,6 +583,8 @@ const entry = (appId: number, pool: string, platform = 'all') => ({
   paused: false,
 })
 const createDraft = () => ({
+  wechatOrder: {} as Record<string, number[]>,
+  iosOrder: {} as Record<string, number[]>,
   enabled: false,
   generate: false,
   ios: false,
@@ -563,6 +606,8 @@ const createDraft = () => ({
 const cfg = ref(createDraft())
 const draftLabels: Record<keyof typeof cfg.value, string> = {
   ...switches,
+  iosOrder: 'iOS 首页排序',
+  wechatOrder: '小程序首页排序',
   visualDiversity: '视觉多样性',
   visualPersonalization: '个性化推荐',
   poolPercent: '小程序首页推荐池占比',
@@ -592,7 +637,8 @@ type Card = {
   bannerImageUrl?: string
   heroFile?: { url?: string }
 }
-type Preview = { sections: { key: string; products: Card[] }[]; ages: Record<number, number>; eligible: number }
+type Row = { key: string; products: Card[] }
+type Preview = { version: number; base: Record<string, number[]>; editable: boolean; poolPercent?: number; priority: number[]; choices: Record<string, number[]>; titles: Record<string, string>; sections: Row[]; ages: Record<number, number>; eligible: number }
 const ready = ref(false),
   busy = ref(false),
   revision = ref(0),
@@ -600,7 +646,7 @@ const ready = ref(false),
 const history = ref<State['history']>([]),
   models = ref<State['models']>({}),
   stats = ref<Stat[]>([])
-const tab = ref('pool'),
+const tab = ref('preview'),
   pool = ref('官方精选'),
   searchId = ref<number>(),
   ids = ref(String(useRoute().query.ids || ''))
@@ -733,14 +779,10 @@ const day = ref(new Date(Date.now() + 28800000).toISOString().slice(0, 10)),
   platform = ref('ios'),
   result = ref<Preview>()
 const cards = computed(() => result.value?.sections.flatMap((s) => s.products) || [])
-watch(
-  [day, device, platform, cfg, excluded],
-  () => {
-    result.value = undefined
-  },
-  { deep: true },
-)
 function reason(key: string, appId: number) {
+  if (currentOrder.value[key]?.includes(appId)) return '待保存'
+  if (key === 'newest') return '按上架时间'
+  if (key.startsWith('category:')) return '分类榜单'
   const source = cfg.value.sections.find((s) => s.key === key && ['all', platform.value].includes(s.platform))?.pool
   if (platform.value === 'wechat' && source === '@catalog') {
     return cfg.value.entries.some((e) => e.appId === appId) ? '推荐池抽取' : '普通产品'
@@ -838,14 +880,167 @@ function body() {
   if (!Number.isInteger(cfg.value.poolPercent)) throw Error('请填写小程序首页推荐池占比')
   return { ...cfg.value, excluded: parse(excluded.value) }
 }
-function preview() {
-  return run(async () => {
-    result.value = data<Preview>(
-      await instance.post(endpoint + '/preview', body(), {
-        params: { device: device.value, platform: platform.value, day: day.value },
-      }),
-    )
+const currentOrder = ref<Record<string, number[]>>({})
+type Removal = { key: string; appId: number; name: string; pool?: string }
+const removals = ref<Removal[]>([])
+const memberships = computed(() => {
+  const byApp = new Map<number, Entry[]>()
+  for (const item of cfg.value.entries) {
+    if (item.platform !== 'all' && item.platform !== platform.value) continue
+    const entries = byApp.get(item.appId) || []
+    entries.push(item)
+    byApp.set(item.appId, entries)
+  }
+  return byApp
+})
+const dirty = computed(() => Object.keys(currentOrder.value).length > 0)
+const draftPreview = ref(false)
+const previewRows = computed(() => {
+  const rows = result.value?.sections || []
+  if (!result.value?.choices) return rows
+  return ['newest', 'featured', 'discover', ...Object.keys(result.value.titles), 'banner']
+    .filter(key => result.value?.choices[key])
+    .map(key => rows.find(row => row.key === key) || { key, products: [] })
+})
+
+function setRow(key: string, ids: number[]) {
+  return preview({ ...currentOrder.value, [key]: ids })
+}
+
+function replaceRow(row: Row, index?: number, target?: number) {
+  if (!result.value || busy.value) return
+  const used = new Set(cards.value.map(card => card.appId))
+  const priority = new Set(result.value.priority)
+  const percent = result.value.poolPercent ?? -1
+  const mixed = platform.value === 'wechat' && percent > 0 && percent < 100
+  const choices = result.value.choices[row.key].filter(id => !used.has(id))
+  const ids = row.products.map(card => card.appId)
+  const ranked = row.key === 'newest' || row.key.startsWith('category:')
+  let changed = 0
+  const count = index === undefined ? ids.length || 10 : 1
+  for (let i = 0; i < count; i++) {
+    const slot = index ?? i
+    const candidates = choices.filter(id => !used.has(id) &&
+      (!mixed || !ids[slot] || priority.has(id) === priority.has(ids[slot])))
+    if (target !== undefined && !candidates.includes(target))
+      return ElMessage.warning('应用已展示或不符合当前栏目、型号或推荐池比例')
+    if (!candidates.length) continue
+    ids[slot] = target ?? candidates[ranked ? 0 : Math.floor(Math.random() * candidates.length)]
+    used.add(ids[slot])
+    changed++
+  }
+  if (!changed) return ElMessage.warning('没有更多可替换的应用')
+  if (changed < count) ElMessage.info('候选不足，已替换 ' + changed + ' 个')
+  return setRow(row.key, ids)
+}
+
+async function specify(row: Row, index: number) {
+  const before = result.value
+  const answer = await ElMessageBox.prompt('输入替换应用的 App ID', '指定应用', {
+    inputPattern: /^[1-9]\d*$/, inputErrorMessage: '请输入有效数字',
+  }).catch(() => null)
+  if (answer && before === result.value) replaceRow(row, index, Number(answer.value))
+}
+
+function stageRemoval(row: Row, card: Card, pool?: string) {
+  if (busy.value || removals.value.some(r => r.appId === card.appId)) return
+  const pending = [...removals.value, { key: row.key, appId: card.appId, name: card.name, pool }]
+  const ids = row.products.map(p => p.appId).filter(id => id !== card.appId)
+  return preview({ ...currentOrder.value, [row.key]: ids }, pending)
+}
+
+function undoRow(key: string) {
+  const next = { ...currentOrder.value }
+  delete next[key]
+  return preview(next, removals.value.filter(r => r.key !== key))
+}
+
+async function dailyRequest(changes: Record<string, number[]>, save: boolean, pending = removals.value) {
+  const previous = result.value
+  const next = data<Preview>(await instance.post(endpoint + '/daily', {
+    version: previous?.version || 0, base: previous?.base || {}, changes,
+    draftRevision: revision.value,
+    removals: pending.map(({ key, appId, pool }) => ({ key, appId, pool })),
+  }, { params: { day: day.value, platform: platform.value, device: device.value, save } }))
+  if (save && pending.some(r => r.pool)) {
+    cfg.value.entries = cfg.value.entries.filter(e => !pending.some(r => r.appId === e.appId && r.pool === e.pool))
+    revision.value++
+  }
+  result.value = next
+  removals.value = save ? [] : pending
+  currentOrder.value = save ? {} : changes
+}
+
+function preview(changes: Record<string, number[]>, pending = removals.value) {
+  return run(() => dailyRequest(changes, false, pending))
+}
+
+async function saveDaily() {
+  if (!dirty.value || busy.value) return false
+  await run(async () => {
+    const poolChanged = removals.value.some(r => r.pool)
+    await dailyRequest(currentOrder.value, true)
+    ElMessage.success(poolChanged ? '首页快照已更新，推荐池移除已保存到配置草稿' : '已保存，所选首页快照已生效')
   })
+  return !dirty.value
+}
+
+async function confirmLeave() {
+  if (busy.value && tab.value === 'preview') return false
+  if (!dirty.value) return true
+  const answer = await ElMessageBox.confirm('首页推荐有未保存的修改，是否保存并立即生效？', '离开首页推荐', {
+    confirmButtonText: '保存并继续', cancelButtonText: '放弃修改', distinguishCancelAndClose: true,
+    closeOnClickModal: false, type: 'warning',
+  }).then(() => 'save').catch(action => action)
+  if (answer === 'save') return saveDaily()
+  if (answer !== 'cancel') return false
+  currentOrder.value = {}
+  removals.value = []
+  result.value = undefined
+  return true
+}
+
+async function reloadDay() {
+  if (busy.value || !(await confirmLeave())) return
+  draftPreview.value = false
+  result.value = undefined
+  await preview({})
+}
+async function changeScope(key: 'platform' | 'device' | 'day', value: string | number) {
+  if (busy.value || !(await confirmLeave())) return
+  if (key === 'platform') platform.value = String(value)
+  if (key === 'device') device.value = Number(value)
+  if (key === 'day') day.value = String(value)
+  await reloadDay()
+}
+async function beforeTab(next: string, previous: string) {
+  if (previous === 'preview' && (busy.value || !(await confirmLeave()))) return false
+  if (next === 'preview') await reloadDay()
+  return true
+}
+async function showDraft() {
+  tab.value = 'preview'
+  draftPreview.value = true
+  result.value = undefined
+  await run(fetchPreview)
+}
+function guardUnload(event: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onBeforeRouteLeave(confirmLeave)
+onBeforeUnmount(() => window.removeEventListener('beforeunload', guardUnload))
+
+async function fetchPreview() {
+  const context = () => comparable([day.value, device.value, platform.value, body()])
+  const request = context()
+  const response = data<Preview>(
+    await instance.post(endpoint + '/preview', body(), {
+      params: { device: device.value, platform: platform.value, day: day.value },
+    }),
+  )
+  if (request === context()) result.value = response
 }
 async function save(publish: boolean, restore = 0, removal?: Entry) {
   if (
@@ -902,12 +1097,23 @@ async function save(publish: boolean, restore = 0, removal?: Entry) {
       ElMessage.warning((publish ? '已发布' : '已保存') + '，但读取最新配置失败，请刷新页面')
       return
     }
-    ElMessage.success(removal ? '已从当前池移出并保存草稿，发布后生效' : publish ? '已发布，等待生成快照' : '草稿已保存')
+    ElMessage.success(removal ? '已从当前池移出并保存草稿，发布后生效' : publish || restore ? '已发布，下一轮将自动更新首页缓存' : '草稿已保存')
+    if (!removal && tab.value === 'preview') {
+      try {
+        await fetchPreview()
+      } catch {
+        ElMessage.warning('配置已保存，预览刷新失败，请重新生成预览')
+      }
+    }
   })
 }
 onMounted(async () => {
   await run(load)
-  if (ready.value && ids.value) panel.value = '添加应用'
+  window.addEventListener('beforeunload', guardUnload)
+  if (ready.value && ids.value) {
+    tab.value = 'pool'
+    panel.value = '添加应用'
+  } else if (ready.value) await reloadDay()
 })
 </script>
 <style scoped>

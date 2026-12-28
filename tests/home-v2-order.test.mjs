@@ -1,0 +1,107 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import ts from 'typescript'
+
+const source = fs.readFileSync(new URL('../src/views/website/DailyHomeCenter.vue', import.meta.url), 'utf8')
+const code = ts.transpileModule(source.slice(source.indexOf('function setRow('), source.indexOf('async function specify(')), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText
+
+test('single, manual and batch changes keep other slots and skip apps visible elsewhere', () => {
+  const row = { key: 'category:sport', products: [1, 2, 3].map(appId => ({ appId })) }
+  const iosOrder = {}
+  let previews = 0
+  const context = {
+    currentOrder: { value: iosOrder }, platform: { value: "ios" }, busy: { value: false },
+    cards: { value: [...row.products, { appId: 4 }] },
+    result: { value: { choices: { [row.key]: [1, 2, 4, 5, 6] } } },
+    preview: next => { Object.assign(iosOrder, next); previews++ },
+    ElMessage: { warning() {}, info() {} },
+  }
+  const { setRow, replaceRow } = new Function(...Object.keys(context), code + '\nreturn { setRow, replaceRow }')(...Object.values(context))
+  replaceRow(row, 1)
+  assert.deepEqual(iosOrder[row.key], [1, 5, 3])
+  replaceRow(row, 0, 6)
+  assert.deepEqual(iosOrder[row.key], [6, 2, 3])
+  replaceRow(row, 0, 4)
+  replaceRow(row, 0, 99)
+  assert.equal(previews, 2)
+  replaceRow(row)
+  assert.deepEqual(iosOrder[row.key], [5, 6, 3])
+  setRow(row.key, [])
+  assert.deepEqual(iosOrder[row.key], [])
+  assert.equal(previews, 4)
+})
+
+test('wechat changes stay separate and preserve the pool share of each slot', () => {
+  const cfg = { value: { iosOrder: { newest: [9] }, wechatOrder: {}, poolPercent: 50 } }
+  const platform = { value: 'wechat' }
+  const row = { key: 'newest', products: [{appId:1},{appId:2}] }
+  const context = { cfg, platform, currentOrder: { value: cfg.value.wechatOrder },
+    busy: { value: false }, cards: { value: row.products },
+    result: { value: { poolPercent: 50, priority: [1,4], choices: { newest: [1,2,3,4,5] } } },
+    preview(next) { Object.assign(cfg.value.wechatOrder, next) }, ElMessage: { warning() {}, info() {} } }
+  const replace = new Function(...Object.keys(context), code + '\nreturn replaceRow')(...Object.values(context))
+  replace(row)
+  assert.deepEqual(cfg.value.wechatOrder.newest, [4,3])
+  assert.deepEqual(cfg.value.iosOrder.newest, [9])
+  replace(row, 1, 4)
+  assert.deepEqual(cfg.value.wechatOrder.newest, [4,3])
+})
+
+test('daily home is first and leaving saves, discards, or keeps the editor on failure', async () => {
+  assert.match(source, /<el-tabs[^>]*>\s*<el-tab-pane label="首页推荐" name="preview"/)
+  assert.match(source, /const tab = ref\('preview'\)/)
+  const guard = ts.transpileModule(source.slice(source.indexOf('async function confirmLeave('), source.indexOf('async function reloadDay(')), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  for (const action of ['save', 'close', 'cancel', 'failed']) {
+    const state = { removals:{value:[]}, tab:{value:'preview'}, busy:{value:false}, dirty:{value:true}, currentOrder:{value:{newest:[9]}},
+      result:{value:{}}, saveDaily: async () => action === 'save',
+      ElMessageBox: { confirm: () => ['save','failed'].includes(action) ? Promise.resolve() : Promise.reject(action) } }
+    const confirm = new Function(...Object.keys(state), guard + '\nreturn confirmLeave')(...Object.values(state))
+    assert.equal(await confirm(), ['save','cancel'].includes(action))
+    if (action === 'cancel') assert.deepEqual(state.currentOrder.value, {})
+    if (action === 'failed' || action === 'close') assert.deepEqual(state.currentOrder.value.newest,[9])
+  }
+})
+
+test('removing the last card stages an empty row, supports undo and saves only the selected membership', async () => {
+  const logic = ts.transpileModule(source.slice(source.indexOf('function stageRemoval('), source.indexOf('async function saveDaily(')), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const card = { appId: 7, name: 'Face' }
+  const row = { key: 'featured', products: [card] }
+  const calls = []
+  let failed = false
+  const context = {
+    cfg: { value: { entries: [{appId:7,pool:'A'}, {appId:7,pool:'B'}, {appId:8,pool:'A'}] } },
+    revision: { value: 5 }, currentOrder: { value: {} }, removals: { value: [] }, busy: {value:false},
+    platform: {value:'ios'}, device:{value:0}, day:{value:'2026-12-28'}, endpoint:'/home',
+    result:{value:{version:4,base:{featured:[7]}}}, run: fn => fn(), data: value => value,
+    instance:{async post(url, payload, {params}) {
+      calls.push({payload,params})
+      if (failed) throw Error('conflict')
+      return {version:4,base:payload.base}
+    }},
+  }
+  const { stageRemoval, undoRow, dailyRequest } = new Function(...Object.keys(context),
+    logic + '\nreturn {stageRemoval, undoRow, dailyRequest}')(...Object.values(context))
+  await stageRemoval(row,card,'A')
+  assert.equal(calls[0].params.save,false)
+  assert.deepEqual(calls[0].payload.changes,{featured:[]})
+  assert.equal(context.cfg.value.entries.length,3)
+  await undoRow('featured')
+  assert.deepEqual(context.removals.value,[])
+  await stageRemoval(row,card,'A')
+  failed = true
+  await assert.rejects(dailyRequest(context.currentOrder.value,true), /conflict/)
+  assert.equal(context.cfg.value.entries.length,3)
+  assert.equal(context.removals.value.length,1)
+  failed = false
+  await dailyRequest(context.currentOrder.value,true)
+  assert.deepEqual(context.cfg.value.entries,[{appId:7,pool:'B'},{appId:8,pool:'A'}])
+  assert.equal(context.revision.value,6)
+  assert.deepEqual(context.removals.value,[])
+})
