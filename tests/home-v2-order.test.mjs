@@ -91,6 +91,7 @@ test('removing the last card stages an empty row, supports undo and saves only t
   await stageRemoval(row,card,'A')
   assert.equal(calls[0].params.save,false)
   assert.deepEqual(calls[0].payload.changes,{featured:[]})
+  assert.equal("exclude" in JSON.parse(JSON.stringify(calls[0].payload.removals[0])), false)
   assert.equal(context.cfg.value.entries.length,3)
   await undoRow('featured')
   assert.deepEqual(context.removals.value,[])

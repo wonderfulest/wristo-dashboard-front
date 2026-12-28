@@ -86,10 +86,10 @@
               </div>
               <div class="faces">
                 <button v-for="(card,index) in s.products" :key="card.appId" class="face"
-                  :class="{ named: showAuthors, changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
+                  :class="{ changed: currentOrder[s.key] && result.base?.[s.key]?.[index] !== card.appId }"
                   :title="card.name + ' · ' + card.appId" @click="openCard(s,index)">
                   <img :src="imageOf(card)" :alt="card.name || String(card.appId)" />
-                  <span v-if="showAuthors" class="face-author" :title="authors[card.appId]">{{ authors[card.appId] || '—' }}</span>
+                  <span v-if="showAuthors" class="face-author" :title="authors[card.appId]">{{ authors[card.appId] || '…' }}</span>
                 </button>
                 <template v-for="i in Math.max(0,target(s.key)-s.products.length)" :key="'gap'+i">
                   <button v-if="result.editable && result.choices[s.key]" type="button" class="gap add-slot"
@@ -244,7 +244,7 @@
             </template>
           </el-table-column>
           <el-table-column v-if="showAuthors" label="作者" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">{{ details[row.appId]?.authorName || '—' }}</template>
+            <template #default="{ row }">{{ details[row.appId]?.authorName || authors[row.appId] || '…' }}</template>
           </el-table-column>
           <el-table-column v-if="visible('权重')" label="权重" width="112">
             <template #default="{ row }">
@@ -939,21 +939,47 @@ const previewRows = computed(() => {
 
 const showAuthors = ref(false)
 const authors = ref<Record<number, string>>({})
-watch(() => showAuthors.value && tab.value === 'preview'
-  ? previewRows.value.flatMap(row => row.products.map(card => card.appId))
-  : [], async (ids, _, onCleanup) => {
+watch(() => {
+  if (!showAuthors.value) return []
+  if (tab.value === 'pool') return checked.value
+    ? pageItems.value.filter(item => !details.value[item.appId]?.authorName).map(item => item.appId)
+    : []
+  return tab.value === 'preview' ? previewRows.value.flatMap(row => row.products.map(card => card.appId)) : []
+}, async (ids, _, onCleanup) => {
   let stale = false
   onCleanup(() => { stale = true })
-  const missing = [...new Set(ids)].filter(id => !(id in authors.value))
-  try {
-    for (let i = 0; i < missing.length; i += 250) {
-      const batch = missing.slice(i, i + 250)
-      const info = data<Record<number, Detail>>(await instance.post(endpoint + '/cards', batch))
+  const missing = [...new Set(ids)].filter(id => !authors.value[id] || authors.value[id] === '查询失败')
+  for (let i = 0; i < missing.length; i += 250) {
+    const batch = missing.slice(i, i + 250)
+    let info = details.value
+    if (tab.value === 'preview') {
+      try {
+        info = data<Record<number, Detail>>(await instance.post(endpoint + '/cards', batch))
+      } catch {
+        // The product endpoint can also populate the owner.
+      }
       if (stale) return
-      for (const id of batch) authors.value[id] = info[id]?.authorName || ''
     }
-  } catch {
-    if (!stale) ElMessage.warning('作者加载失败，请重新开启「显示作者」重试')
+    const pending = batch.filter(id => {
+      const name = info[id]?.authorName?.trim()
+      if (name) authors.value[id] = name
+      return !name
+    })
+    async function loadOwner() {
+      while (!stale && pending.length) {
+        const id = pending.shift()!
+        try {
+          const product = data<{ user?: { nickname?: string; username?: string } }>(
+            await instance.get(`/admin/products/get-by-appid/${id}?populate=user`),
+          )
+          if (!stale) authors.value[id] = product.user?.nickname?.trim() || product.user?.username?.trim() || '未署名'
+        } catch {
+          if (!stale) authors.value[id] = '查询失败'
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, pending.length) }, loadOwner))
+    if (stale) return
   }
 })
 
@@ -1076,7 +1102,7 @@ async function dailyRequest(changes: Record<string, number[]>, save: boolean, pe
   const next = data<Preview>(await instance.post(endpoint + '/daily', {
     version: previous?.version || 0, base: previous?.base || {}, changes,
     draftRevision: revision.value,
-    removals: pending.map(({ key, appId, pool, exclude }) => ({ key, appId, pool, exclude })),
+    removals: pending.map(({ key, appId, pool, exclude }) => ({ key, appId, pool, exclude: exclude || undefined })),
   }, { params: { day: day.value, platform: platform.value, device: device.value, save } }))
   if (save && pending.some(r => r.pool || r.exclude)) {
     const additions = pending.filter(r=>r.exclude).map(r=>r.appId)
@@ -1448,8 +1474,12 @@ header small {
 .add-slot { cursor:pointer; color:var(--el-color-primary); border:1px dashed currentColor }
 .add-slot:hover { background:var(--el-color-primary-light-9) }
 .face { cursor:pointer; background:black }
-.face.named { aspect-ratio:auto; background:transparent; border-radius:4px; grid-template-columns:minmax(0,1fr); gap:3px }
-.face-author { width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--el-text-color-regular); line-height:18px }
+.face { position:relative }
+.face-author {
+  position:absolute; top:0; right:0; z-index:3; max-width:100%; box-sizing:border-box;
+  padding:1px 5px; border-radius:5px; background:rgba(15,23,42,.88); color:white;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:17px;
+}
 .face:hover,.face:focus-visible { outline:2px solid var(--el-color-primary) }
 .face img,.portrait,.candidates img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:contain; background:black }
 .changed { outline:2px solid var(--el-color-success) }
