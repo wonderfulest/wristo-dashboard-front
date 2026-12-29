@@ -7,7 +7,7 @@
           <el-tag v-if="tab === 'preview' && !draftPreview" type="success" round>每日快照</el-tag>
           <el-tag v-else type="warning" round>草稿 V{{ revision }}</el-tag>
           <el-tooltip
-            content="全部平台共用推荐规则。国际站与 iOS、国内站与小程序分别共用每日推荐。实际展示受机型、上架状态和安装链接限制。"
+            content="iOS、Android 和国际站共用每日快照，国际站仅展示横幅、精选和发现。小程序与国内站共用另一份快照。实际展示受机型、上架状态和安装链接限制。"
           >
             <el-icon><QuestionFilled /></el-icon>
           </el-tooltip>
@@ -38,9 +38,9 @@
     <el-tabs v-else v-model="tab" :before-leave="beforeTab">
       <el-tab-pane label="首页推荐" name="preview">
         <div class="bar scope">
-          <el-select :model-value="platform" @update:model-value="changeScope('platform', $event)">
-            <el-option label="iOS / 国际站" value="ios" />
-            <el-option label="小程序 / 国内站" value="wechat" />
+          <el-select class="channel" :model-value="platform" @update:model-value="changeScope('platform', $event)">
+            <el-option :label="platforms.ios" value="ios" />
+            <el-option :label="platforms.wechat" value="wechat" />
           </el-select>
           <el-select filterable :model-value="device" @update:model-value="changeScope('device', $event)">
             <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
@@ -243,7 +243,7 @@
                   <small>
                     {{ row.appId }}
                     <template v-if="details[row.appId] && !details[row.appId].reason">
-                      · {{ details[row.appId].ios ? 'iOS 可用' : '无有效商店链接' }} ·
+                      · {{ details[row.appId].ios ? 'iOS / Android 可用' : '无有效商店链接' }} ·
                       {{ details[row.appId].banner ? '有横幅' : '无横幅' }}
                     </template>
                   </small>
@@ -425,16 +425,33 @@
         </div>
         <h3>首页推荐范围</h3>
         <p>所有栏目仅展示适用的推荐池产品。产品不足时少展示，空栏目隐藏。</p>
-        <small>按栏目分配，适用于所有符合机型和版本条件的小程序用户。国内站共用每日推荐快照。</small>
-        <h3>其他平台灰度范围</h3>
-        <small>网站版本标识为 web。机型和客户端版本限制也适用于小程序。</small>
+        <small>iOS、Android 和国际站共用内容池、每日排序和移除记录。小程序与国内站共用国内快照。</small>
         <el-form class="settings" label-position="top">
-          <el-form-item label="iOS / 网站用户灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100" /></el-form-item>
-          <el-form-item label="仅指定型号">
+          <el-form-item label="所有平台适用型号">
             <el-select filterable multiple v-model="cfg.devices" placeholder="不限制">
               <el-option v-for="(v, k) in models" :key="k" :label="v || '未选型号'" :value="Number(k)" />
             </el-select>
           </el-form-item>
+        </el-form>
+        <h3>Android 灰度范围</h3>
+        <small>Android 单独控制开放比例、版本和测试安装标识。灰度设为 0 时，仅允许符合型号和版本条件的测试安装。</small>
+        <el-form class="settings" label-position="top">
+          <el-form-item label="Android 用户灰度比例 %">
+            <el-input-number v-model="cfg.androidPercent" :min="0" :max="100" :precision="0" />
+          </el-form-item>
+          <el-form-item label="Android 版本号 versionCode">
+            <el-select v-model="cfg.androidBuilds" filterable multiple allow-create default-first-option
+              placeholder="输入正整数后按回车，如 4，空为不限" />
+          </el-form-item>
+          <el-form-item label="Android 测试安装标识">
+            <el-select v-model="cfg.androidTesters" filterable multiple allow-create default-first-option
+              placeholder="输入 cohort 后按回车，优先于灰度比例" />
+          </el-form-item>
+        </el-form>
+        <h3>iOS、网站和小程序灰度范围</h3>
+        <small>网站版本标识为 web。这里的版本和测试安装标识不影响 Android。</small>
+        <el-form class="settings" label-position="top">
+          <el-form-item label="用户灰度比例 %"><el-input-number v-model="cfg.percent" :min="0" :max="100" /></el-form-item>
           <el-form-item label="客户端版本">
             <el-select
               v-model="cfg.builds"
@@ -472,9 +489,9 @@
         <div class="bar">
           <el-input v-model="statsQuery" placeholder="搜索 App ID" clearable :prefix-icon="Search" />
           <el-select v-model="statsPlatform" clearable placeholder="全部平台">
-            <el-option v-for="p in new Set(stats.map((s) => s.platform))" :key="p" :value="p" :label="p" />
+            <el-option v-for="(label, key) in metricPlatforms" :key="key" :value="key" :label="label" />
           </el-select>
-          <small>按曝光量取前 100 条，以下合计仅统计筛选结果</small>
+          <small>各平台按曝光量分别取前 100 条，以下合计仅统计筛选结果</small>
         </div>
         <div class="metrics">
           <div>
@@ -492,7 +509,9 @@
         </div>
         <el-table :data="report" max-height="550" empty-text="暂无匹配的效果数据">
           <el-table-column prop="appId" label="App ID" min-width="115" />
-          <el-table-column prop="platform" label="平台" min-width="105" />
+          <el-table-column prop="platform" label="平台" min-width="105">
+            <template #default="{ row }">{{ metricPlatforms[row.platform] || row.platform }}</template>
+          </el-table-column>
           <el-table-column sortable prop="views" label="卡片曝光" min-width="122" />
           <el-table-column sortable prop="clicks" label="点击" min-width="98" />
           <el-table-column sortable prop="rate" label="点击率" min-width="108">
@@ -595,12 +614,14 @@ async function clearRails() {
     clearingRails.value = false
   }
 }
-const platforms = { all: '全部平台', ios: 'iOS / 国际站', wechat: '小程序 / 国内站' }
+const platforms = { all: '全部平台', ios: 'iOS / Android / 国际站', wechat: '小程序 / 国内站' }
+const metricPlatforms: Record<string, string> = { ios: 'iOS', android: 'Android', wechat: '小程序' }
 const titles: Record<string, string> = { featured: '今日精选', discover: '值得发现', banner: '横幅' }
 const switches = {
   enabled: '总开关',
   generate: '生成快照',
   ios: 'iOS / 国际站',
+  android: 'Android',
   wechat: '小程序 / 国内站',
   sync: '国内同步',
   metrics: '效果统计',
@@ -632,6 +653,10 @@ const createDraft = () => ({
   enabled: false,
   generate: false,
   ios: false,
+  android: false,
+  androidPercent: 0,
+  androidBuilds: [] as string[],
+  androidTesters: [] as string[],
   wechat: false,
   sync: false,
   metrics: false,
@@ -650,12 +675,15 @@ const createDraft = () => ({
 const cfg = ref(createDraft())
 const draftLabels: Record<keyof typeof cfg.value, string> = {
   ...switches,
-  iosOrder: 'iOS 首页排序',
+  iosOrder: 'iOS / Android / 国际站首页排序',
   wechatOrder: '小程序首页排序',
   visualDiversity: '视觉多样性',
   visualPersonalization: '个性化推荐',
   poolPercent: '小程序首页推荐池占比',
-  percent: 'iOS / 网站用户灰度比例',
+  percent: 'iOS / 网站 / 小程序用户灰度比例',
+  androidPercent: 'Android 用户灰度比例',
+  androidBuilds: 'Android 版本号',
+  androidTesters: 'Android 测试安装标识',
   devices: '指定型号',
   builds: '客户端版本',
   testers: '测试安装标识',
@@ -881,6 +909,10 @@ function normalizeDraft(draft: State['draft']) {
     ...createDraft(),
     ...draft,
     poolPercent: 100,
+    android: draft.android ?? false,
+    androidPercent: draft.androidPercent ?? 0,
+    androidBuilds: draft.androidBuilds ?? [],
+    androidTesters: draft.androidTesters ?? [],
     visualDiversity: draft.visualDiversity ?? false,
     visualPersonalization: draft.visualPersonalization ?? false,
   }
@@ -921,6 +953,13 @@ function importBanners() {
 }
 function body() {
   if (!Number.isInteger(cfg.value.poolPercent)) throw Error('请填写小程序首页推荐池占比')
+  const { androidPercent, androidBuilds, androidTesters } = cfg.value
+  if (!Number.isInteger(androidPercent) || androidPercent < 0 || androidPercent > 100)
+    throw Error('请填写 0 至 100 的 Android 灰度整数比例')
+  if (androidBuilds.length > 100 || androidBuilds.some(build => !/^[1-9][0-9]{0,9}$/.test(build) || Number(build) > 2147483647))
+    throw Error('Android versionCode 需要是正整数，最多填写 100 个版本')
+  if (androidTesters.length > 1000 || androidTesters.some(id => !/^[a-zA-Z0-9-]{1,64}$/.test(id)))
+    throw Error('Android 测试安装标识限 1 至 64 个字母、数字或连字符，最多填写 1000 个')
   return { ...cfg.value, excluded: parse(excluded.value) }
 }
 const currentOrder = ref<Record<string, number[]>>({})
@@ -1388,6 +1427,9 @@ header small {
 }
 .bar .el-select {
   width: 160px;
+}
+.bar .el-select.channel {
+  width: 215px;
 }
 .bar > .el-input {
   width: 225px;
