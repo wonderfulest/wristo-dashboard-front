@@ -76,9 +76,9 @@
           <el-alert v-if="!draftPreview && !result.editable" type="info" :closable="false"
             title="当前快照只读。历史日期或未启用发布、同步的平台不可编辑。" />
           <el-alert v-if="removals.length" type="warning" :closable="false">
-            <template #title>待移除 {{ removals.length }} 个应用，保存后当前快照立即更新。推荐池和禁推变动写入草稿，发布配置后影响后续选品。</template>
+            <template #title>待移除 {{ removals.length }} 个应用，保存后当前快照立即更新。移出官方精选池将同时清除今天及以后的所有已排推荐。</template>
             <div v-for="item in removals" :key="item.appId">
-              {{ item.name }}（{{ item.appId }}） · {{ item.exclude ? '移出并加入全局禁推' : item.pool ? '移出「' + item.pool + '」' : '移出当天推荐' }}
+              {{ item.name }}（{{ item.appId }}） · {{ item.pool ? '移出「' + item.pool + '」' : '移出当天推荐' }}
             </div>
           </el-alert>
           <div class="overview">
@@ -147,15 +147,11 @@
                 <template v-if="editing.card">
                   <el-divider />
                   <b>移出推荐</b>
-                  <p>保存后从当天当前平台、机型的首页移出。推荐池和全局禁推的变更需发布配置后才影响后续选品。</p>
+                  <p>移出当天推荐仅影响所选日期、平台和机型。移出官方精选池会在保存后清除所有平台和机型从今天起已排好的推荐。</p>
                   <el-space wrap>
                     <el-button type="danger" :loading="busy" @click="removeCard()">移出当天推荐</el-button>
-                    <el-button v-for="item in memberships.get(editing.card.appId)" :key="item.pool" type="danger" plain
-                      :disabled="busy" @click="removeCard(item.pool)">同时移出「{{ item.pool }}」池</el-button>
-                    <el-popconfirm title="同时加入全局禁推？发布后所有平台的后续选品都会排除此应用。" width="280"
-                      confirm-button-text="加入禁推" cancel-button-text="取消" @confirm="removeCard(undefined,true)">
-                      <template #reference><el-button type="danger" plain :disabled="busy">同时加入全局禁推</el-button></template>
-                    </el-popconfirm>
+                    <el-button v-if="result?.featured?.includes(editing.card.appId) || cfg.entries.some(e => e.pool === '官方精选' && e.appId === editing?.card?.appId)"
+                      type="danger" plain :disabled="busy" @click="removeCard('官方精选')">同时移出官方精选池</el-button>
                   </el-space>
                 </template>
               </template>
@@ -687,7 +683,7 @@ type Card = {
   heroFile?: { url?: string }
 }
 type Row = { key: string; products: Card[] }
-type Preview = { version: number; base: Record<string, number[]>; editable: boolean; poolPercent?: number; priority: number[]; choices: Record<string, number[]>; titles: Record<string, string>; sections: Row[]; ages: Record<number, number>; eligible: number }
+type Preview = { featured?: number[]; version: number; base: Record<string, number[]>; editable: boolean; poolPercent?: number; priority: number[]; choices: Record<string, number[]>; titles: Record<string, string>; sections: Row[]; ages: Record<number, number>; eligible: number }
 const ready = ref(false),
   busy = ref(false),
   revision = ref(0),
@@ -928,18 +924,8 @@ function body() {
   return { ...cfg.value, excluded: parse(excluded.value) }
 }
 const currentOrder = ref<Record<string, number[]>>({})
-type Removal = { key: string; appId: number; name: string; pool?: string; exclude?: boolean }
+type Removal = { key: string; appId: number; name: string; pool?: string }
 const removals = ref<Removal[]>([])
-const memberships = computed(() => {
-  const byApp = new Map<number, Entry[]>()
-  for (const item of cfg.value.entries) {
-    if (item.platform !== 'all' && item.platform !== platform.value) continue
-    const entries = byApp.get(item.appId) || []
-    entries.push(item)
-    byApp.set(item.appId, entries)
-  }
-  return byApp
-})
 const dirty = computed(() => Object.keys(currentOrder.value).length > 0)
 const draftPreview = ref(false)
 const previewRows = computed(() => {
@@ -1043,10 +1029,10 @@ function swap(id?:number) {
   editorOpen.value=false
   return replaceRow(row,index,id)
 }
-async function removeCard(pool?:string,exclude=false) {
+async function removeCard(pool?:string) {
   const {row,card}=editing.value!
   if (!card) return
-  await stageRemoval(row,card,pool,exclude)
+  await stageRemoval(row,card,pool)
   if (removals.value.some(r=>r.appId===card.appId)) {
     editorOpen.value=false
     ElMessage.success('已从预览移出，点击页面顶部「保存」生效')
@@ -1150,9 +1136,9 @@ async function specify(row: Row, index: number) {
   if (answer && before === result.value) replaceRow(row, index, Number(answer.value))
 }
 
-function stageRemoval(row: Row, card: Card, pool?: string, exclude=false) {
+function stageRemoval(row: Row, card: Card, pool?: string) {
   if (busy.value || removals.value.some(r => r.appId === card.appId)) return
-  const pending = [...removals.value, { key: row.key, appId: card.appId, name: card.name, pool, exclude }]
+  const pending = [...removals.value, { key: row.key, appId: card.appId, name: card.name, pool }]
   const ids = row.products.map(p => p.appId).filter(id => id !== card.appId)
   return preview({ ...currentOrder.value, [row.key]: ids }, pending)
 }
@@ -1168,14 +1154,9 @@ async function dailyRequest(changes: Record<string, number[]>, save: boolean, pe
   const next = data<Preview>(await instance.post(endpoint + '/daily', {
     version: previous?.version || 0, base: previous?.base || {}, changes,
     draftRevision: revision.value,
-    removals: pending.map(({ key, appId, pool, exclude }) => ({ key, appId, pool, exclude: exclude || undefined })),
+    removals: pending.map(({ key, appId, pool }) => ({ key, appId, pool })),
   }, { params: { day: day.value, platform: platform.value, device: device.value, save } }))
-  if (save && pending.some(r => r.pool || r.exclude)) {
-    const additions = pending.filter(r=>r.exclude).map(r=>r.appId)
-    if (additions.length) {
-      cfg.value.excluded = [...new Set([...cfg.value.excluded,...additions])]
-      excluded.value = [...new Set([...parse(excluded.value),...additions])].join(', ')
-    }
+  if (save && pending.some(r => r.pool)) {
     cfg.value.entries = cfg.value.entries.filter(e => !pending.some(r => r.appId === e.appId && r.pool === e.pool))
     revision.value++
   }
@@ -1192,11 +1173,20 @@ async function saveDaily() {
   if (!canSaveDaily.value) return false
   let saved = false
   await run(async () => {
-    const poolChanged = removals.value.some(r => r.pool || r.exclude)
+    const poolChanged = removals.value.some(r => r.pool)
     await dailyRequest(currentOrder.value, true)
     saved = true
+    if (poolChanged) {
+      try {
+        const state = data<State>(await instance.get(endpoint, { params: { _: Date.now() } }))
+        history.value = state.history
+        status.value = state.status
+      } catch {
+        ElMessage.warning('已保存，发布记录刷新失败，请刷新页面查看')
+      }
+    }
     await readWeek().catch(()=>ElMessage.warning("日期状态刷新失败"))
-    ElMessage.success(poolChanged ? '首页快照已更新，变更已写入配置草稿' : '已保存，所选首页快照已生效')
+    ElMessage.success(poolChanged ? '已移出官方精选池，并清除今天及以后的已排推荐' : '已保存，所选首页快照已生效')
   })
   return saved
 }
