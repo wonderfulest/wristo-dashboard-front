@@ -3,6 +3,7 @@ import type { Bundle } from './bundle'
 import type { UserBase } from './user'
 
 export interface PurchaseRecordVO {
+  subscriptionOrder?: boolean
   id: number | null
   userId: number
   email: string
@@ -50,6 +51,17 @@ export interface PurchaseRecordVO {
 }
 
 export interface PurchaseRecordPageQueryDTO {
+  environment?: string
+  orderType?: string
+  orderNo?: string
+  startDate?: string
+  endDate?: string
+  paymentMethod?: string
+  countryCode?: string
+  adSource?: string
+  minAmount?: number
+  maxAmount?: number
+  zeroAmount?: boolean
   origin?: string | null
   pageNum: number
   pageSize: number

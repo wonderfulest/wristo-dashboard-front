@@ -1,29 +1,56 @@
 <template>
   <div class="account-page">
     <OrderTabs />
-    <!-- Filters -->
-    <ListSearchPanel>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">应用名称 / ID</span>
-        <AppSearchSelect aria-label="应用名称 / ID" v-model="searchAppId" :width="'260px'" />
+    <ListSearchPanel tag="form" @submit.prevent="fetchPurchaseRecords(1)">
+      <div class="history-grid">
+        <label>应用名称 / ID<AppSearchSelect v-model="filters.appId" width="100%" /></label>
+        <label>用户邮箱<el-input v-model="filters.email" clearable placeholder="输入邮箱" /></label>
+        <label>订单号<el-input v-model="filters.orderNo" clearable placeholder="平台订单号或第三方交易号" /></label>
+        <label>购买时间
+          <el-date-picker v-model="filters.dates" type="daterange" value-format="YYYY-MM-DD"
+            start-placeholder="开始日期" end-placeholder="结束日期" :shortcuts="shortcuts" />
+        </label>
+        <label v-for="field in fields" :key="field.key">{{ field.label }}
+          <el-select v-model="filters[field.key]" placeholder="全部">
+            <el-option v-for="[value, name] in field.options" :key="value" :value="value" :label="name" />
+          </el-select>
+        </label>
+        <template v-if="advanced">
+          <label>订单来源
+            <el-select v-model="filters.origin" clearable filterable allow-create default-first-option placeholder="选择或输入来源">
+              <el-option v-for="o in purchaseOrigins" :key="o.value" :value="o.value" :label="o.label" />
+            </el-select>
+          </label>
+          <label>购买国家 / 地区<el-input v-model="filters.countryCode" maxlength="3" placeholder="国家代码，如 CN、US" clearable /></label>
+          <label>广告来源
+            <el-select v-model="filters.adSource" clearable placeholder="全部">
+              <el-option label="Apple Ads" value="ads" />
+              <el-option label="Apple 未归因" value="organic" />
+              <el-option label="Apple 归因未知" value="unknown" />
+            </el-select>
+          </label>
+          <label>是否零元
+            <el-select v-model="filters.zeroAmount" clearable placeholder="全部">
+              <el-option label="零元" value="true" /><el-option label="非零元" value="false" />
+            </el-select>
+          </label>
+          <label>最低实付（原币）<el-input v-model="filters.minAmount" type="number" min="0" step="0.001" placeholder="不限" /></label>
+          <label>最高实付（原币）<el-input v-model="filters.maxAmount" type="number" :min="filters.minAmount || 0" step="0.001" placeholder="不限" /></label>
+        </template>
       </div>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">用户邮箱</span>
-        <input aria-label="用户邮箱" v-model="searchEmail" class="filter-input" placeholder="Search by User Email" />
-      </div>
-      <div class="list-search-field list-search-field--wide">
-        <span class="list-search-label">订单来源</span>
-        <input v-model="searchOrigin" class="filter-input" list="purchase-origins"
-        placeholder="购买订单来源（精确匹配）" aria-label="购买订单来源" @keyup.enter="fetchPurchaseRecords(1)" />
-      </div>
-      <datalist id="purchase-origins">
-        <option v-for="origin in purchaseOrigins" :key="origin.value" :value="origin.value" :label="origin.label" />
-      </datalist>
       <template #query>
-        <button class="filter-btn primary" @click="fetchPurchaseRecords(1)">Search</button>
-        <button class="filter-btn" @click="resetFilters">Reset</button>
+        <button type="button" class="filter-btn" :aria-expanded="advanced" @click="advanced = !advanced">
+          {{ advanced ? '收起筛选' : '更多筛选' }}{{ advancedCount ? ' (' + advancedCount + ')' : '' }}
+        </button>
+        <button type="button" class="filter-btn" @click="resetFilters">重置</button>
+        <button type="submit" class="filter-btn primary">查询</button>
       </template>
     </ListSearchPanel>
+    <nav class="presets" aria-label="快捷筛选">
+      <button v-for="preset in presets" :key="preset[0]" class="filter-btn"
+        :aria-pressed="filters.environment === preset[1] && filters.orderType === preset[2] && filters.status === preset[3]"
+        @click="applyPreset(preset)">{{ preset[0] }}</button>
+    </nav>
 
     <!-- Loading state -->
     <div v-if="loading" class="loading-container">
@@ -33,7 +60,7 @@
     <!-- Error state -->
     <div v-else-if="error" class="error-message">
       <p>Failed to load purchase records: {{ error }}</p>
-      <el-button @click="fetchPurchaseRecords" class="retry-btn">Retry</el-button>
+      <el-button @click="fetchPurchaseRecords()" class="retry-btn">Retry</el-button>
     </div>
 
     <!-- Purchase Records Table -->
@@ -61,6 +88,13 @@
               :thumb-size="56"
             />
             <span v-else class="product-name">{{ formatProduct(row) }}</span>
+            <div class="order-tags">
+              <el-tag v-if="row.origin === 'app_store_test'" type="warning" size="small">测试</el-tag>
+              <el-tag v-if="row.subscriptionOrder" class="subscription" size="small">会员订阅</el-tag>
+              <el-tag v-if="row.isBundle" size="small">合集</el-tag>
+              <el-tag v-if="row.paymentMethod === 'gift'" type="success" size="small">赠送</el-tag>
+              <el-tag v-if="row.status === 3" type="danger" size="small">已退款</el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="Bundle" width="120" show-overflow-tooltip>
@@ -139,6 +173,13 @@
                     :thumb-size="48"
                   />
                   <span v-else class="product-name">{{ formatProduct(row) }}</span>
+            <div class="order-tags">
+              <el-tag v-if="row.origin === 'app_store_test'" type="warning" size="small">测试</el-tag>
+              <el-tag v-if="row.subscriptionOrder" class="subscription" size="small">会员订阅</el-tag>
+              <el-tag v-if="row.isBundle" size="small">合集</el-tag>
+              <el-tag v-if="row.paymentMethod === 'gift'" type="success" size="small">赠送</el-tag>
+              <el-tag v-if="row.status === 3" type="danger" size="small">已退款</el-tag>
+            </div>
                 </div>
                 <div class="mobile-field-grid">
                   <div class="mobile-field">
@@ -295,8 +336,9 @@
 <script setup lang="ts">
 import ListSearchPanel from '@/components/common/ListSearchPanel.vue'
 import TableActionColumn from '@/components/common/TableActionColumn.vue'
-import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, onMounted, computed } from 'vue'
+import { presets, historyQuery, readFilters } from './historyFilters'
+import { useRoute, useRouter } from 'vue-router'
 import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
@@ -305,7 +347,7 @@ import { adSource, orderAmount, taxAmount, paidAmount, shareAmount } from './ord
 import OrderTabs from './OrderTabs.vue'
 import OrderRefundPanel from '@/components/orders/OrderRefundPanel.vue'
 import { getPurchaseRecordPageList } from '@/api/purchase'
-import type { PurchaseRecordVO, PurchaseRecordPageQueryDTO, PageResponse } from '@/types/api'
+import type { PurchaseRecordVO, PageResponse } from '@/types/api'
 import { formatGiftPayoutStatus } from './giftEntitlementCommission.mjs'
 import { formatCountry } from '@/utils/country'
 
@@ -313,16 +355,36 @@ const purchaseRecords = ref<PurchaseRecordVO[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const route = useRoute()
-const initialAppId = typeof route.query.appId === 'string' && route.query.appId.trim() ? Number(route.query.appId) : undefined
-const searchAppId = ref<number | null | undefined>(Number.isFinite(initialAppId) ? initialAppId : undefined)
-const searchEmail = ref<string>(typeof route.query.email === 'string' ? route.query.email : '')
-const searchOrigin = ref<string>(typeof route.query.origin === 'string' ? route.query.origin : '')
+const router = useRouter()
+const filters = ref(readFilters(route.query))
+const advancedCount = computed(() => {
+  const f = filters.value
+  return [f.origin, f.countryCode, f.adSource, f.zeroAmount, f.minAmount, f.maxAmount].filter(Boolean).length
+})
+const advanced = ref(advancedCount.value > 0)
+const fields = [
+  { key: 'environment', label: '订单环境', options: [['production','正式订单'],['test','测试订单'],['all','全部']] },
+  { key: 'orderType', label: '订单类型', options: [['regular','非订阅'],['single','单个表盘'],['bundle','表盘合集'],['subscription','会员订阅'],['all','全部']] },
+  { key: 'paymentMethod', label: '支付方式', options: [
+    ['','全部'],['apple','App Store'],['card','银行卡'],['paypal','PayPal'],['apple_pay','Apple Pay'],
+    ['google_pay','Google Pay'],['wechat','微信'],['alipay','支付宝'],['gift','赠送'],['credit','Credit'],['points','积分'],['paddle','Paddle'],
+  ] },
+  { key: 'status', label: '订单状态', options: [['','全部'],['1','成功'],['2','失败'],['3','已退款']] },
+] as const
+const shortcuts = ['今天','昨天','近 7 天','近 30 天'].map((text, i) => ({
+  text, value: () => {
+    const start = new Date(), end = new Date()
+    start.setDate(start.getDate() - [0,1,6,29][i])
+    if (i === 1) end.setDate(end.getDate() - 1)
+    return [start, end]
+  },
+}))
 const purchaseOrigins = [
   { value: 'wristo-cn-points', label: '积分' },
   { value: 'wristo-cn-api', label: '国内网站支付宝' },
   { value: 'wechat-virtual', label: '微信虚拟支付' },
   ...[
-    'app_store', 'store', 'store_cart', 'shop_code', 'promotion', 'webhook', 'crontab', 'studio',
+    'app_store', 'app_store_test', 'store', 'store_cart', 'shop_code', 'promotion', 'webhook', 'crontab', 'studio',
     'wechat-membership-sync', 'gift:taobao', 'gift:xiaohongshu', 'gift:xianyu', 'gift:wristo_cn', 'gift:other'
   ].map(value => ({ value, label: value }))
 ]
@@ -460,22 +522,21 @@ const formatCurrency = (amount: number): string => {
   return amount.toFixed(2)
 }
 
+let requestId = 0
 const fetchPurchaseRecords = async (pageNum: number = 1) => {
+  const id = ++requestId
   try {
     loading.value = true
     error.value = null
 
-    const queryDto: PurchaseRecordPageQueryDTO = {
-      pageNum,
-      pageSize: 10,
-      email: searchEmail.value || null,
-      origin: searchOrigin.value.trim() || null,
-      appId: searchAppId.value ?? null,
-      bundleId: null,
-      status: null
-    }
-
+    const queryDto = historyQuery(filters.value, pageNum)
+    const query = Object.fromEntries(Object.entries(queryDto)
+      .filter(([key, value]) => key !== 'pageSize' && value != null)
+      .map(([key, value]) => [key, String(value)]))
+    await router.replace({ query })
+    if (id !== requestId) return
     const response = await getPurchaseRecordPageList(queryDto)
+    if (id !== requestId) return
 
     if (response.code === 0 && response.data) {
       pageData.value = response.data
@@ -484,10 +545,11 @@ const fetchPurchaseRecords = async (pageNum: number = 1) => {
       error.value = response.msg || 'Failed to fetch purchase records'
     }
   } catch (err) {
+    if (id !== requestId) return
     error.value = 'Network error occurred'
     console.error('Error fetching purchase records:', err)
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
@@ -509,19 +571,30 @@ const openDetail = (record: PurchaseRecordVO) => {
   detailVisible.value = true
 }
 
+const applyPreset = ([, environment, orderType, status]: typeof presets[number]) => {
+  Object.assign(filters.value, { environment, orderType, status })
+  fetchPurchaseRecords(1)
+}
 const resetFilters = () => {
-  searchAppId.value = null
-  searchEmail.value = ''
-  searchOrigin.value = ''
+  filters.value = readFilters()
+  advanced.value = false
   fetchPurchaseRecords(1)
 }
 
-onMounted(() => {
-  fetchPurchaseRecords()
-})
+onMounted(() => fetchPurchaseRecords(Math.max(1, Number(route.query.pageNum) || 1)))
 </script>
 
 <style scoped>
+.history-grid { display:grid; width:100%; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(260px,1.25fr); gap:14px; }
+.history-grid label { display:flex; flex-direction:column; gap:6px; font-size:13px; min-width:0; }
+.history-grid :deep(.el-date-editor) { width:100%; min-width:0; box-sizing:border-box; }
+.presets,.order-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.presets { margin-bottom:16px; }
+.presets [aria-pressed="true"] { background:var(--el-color-primary-light-9); color:var(--el-color-primary); border-color:currentColor; }
+.subscription { color:#7940b9; background:#f7f1ff; border-color:#dbc4f5; }
+@media(max-width:1100px) { .history-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:680px) { .history-grid { grid-template-columns:minmax(0,1fr); } }
+
 .account-page {
   padding: 32px;
   background: #fff;
