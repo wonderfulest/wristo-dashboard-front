@@ -1,4 +1,11 @@
-// Mini-program timestamps are epoch milliseconds; iOS exports ISO 8601 strings.
+// Mini-program session kinds vary by feature. The phone OS is independent of the client.
+export function diagnosticSource(kind) {
+  if (kind === 'android') return 'Android App'
+  if (kind === 'ios') return 'iOS App'
+  return '微信小程序'
+}
+
+// Mini-program timestamps are epoch milliseconds; the native apps export ISO 8601 strings.
 export function diagnosticEvents(report) {
   const sessions = Array.isArray(report?.sessions) ? report.sessions : []
   return sessions.flatMap(session => {
