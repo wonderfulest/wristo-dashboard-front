@@ -5,6 +5,14 @@ export const formatOrderAmount = (amount: number | null | undefined, currency?: 
   return `${currency || 'USD'} ${(amount / 100).toFixed(2)}`
 }
 
+export const orderAmount = (row: PurchaseRecordVO, amount: number | null | undefined): string =>
+  row.origin === 'app_store_test' ? '0.00' : formatOrderAmount(amount, row.currencyCode)
+
+export const taxAmount = (row: PurchaseRecordVO): string => {
+  if (row.origin === 'app_store_test') return '0.00'
+  return row.tax == null ? '—' : row.tax > 0 ? orderAmount(row, row.tax) : 'N/A'
+}
+
 export const adSource = (row: PurchaseRecordVO): string => {
   if (row.paymentMethod !== 'apple') return '—'
   if (row.appleAdsAttributed == null) return '未知'
@@ -13,6 +21,7 @@ export const adSource = (row: PurchaseRecordVO): string => {
 }
 
 export const paidAmount = (row: PurchaseRecordVO): string => {
+  if (row.origin === 'app_store_test') return '0.00'
   if (row.paymentMethod !== 'apple') return formatOrderAmount(row.grandTotal, row.currencyCode)
   if (!row.currencyCode) return '—'
   if (row.paidAmount == null) {
@@ -25,4 +34,4 @@ export const paidAmount = (row: PurchaseRecordVO): string => {
 
 // Apple reports the customer price separately from developer proceeds.
 export const shareAmount = (row: PurchaseRecordVO): string =>
-  row.paymentMethod === 'apple' && !row.earnings ? '—' : formatOrderAmount(row.earnings, row.currencyCode)
+  row.origin !== 'app_store_test' && row.paymentMethod === 'apple' && !row.earnings ? '—' : orderAmount(row, row.earnings)

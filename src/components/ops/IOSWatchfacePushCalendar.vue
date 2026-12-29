@@ -1,7 +1,7 @@
 <template>
   <section class="push-calendar">
-    <div class="calendar-heading"><div><h3>每日精选日历</h3><p class="hint">按用户当地日期和时间发送 · 未配置日期默认自动选择新上架作品</p></div><el-button :loading="loading" @click="load">刷新日历</el-button></div>
-    <el-alert title="手动排期优先于自动选择，全部移除后恢复自动选择。配置在 UTC+14 到达发送时间后锁定，确保全球使用同一份作品和文案；发送仍受定时总开关控制。" type="info" :closable="false" />
+    <div class="calendar-heading"><div><h3>每日精选日历</h3><p class="hint">按用户当地日期和时间发送 · 未配置日期默认从已发布的推荐资源池自动选表</p></div><el-button :loading="loading" @click="load">刷新日历</el-button></div>
+    <el-alert title="自动推送和手动排期仅使用当天 iOS 推荐资源池中不限机型的公开作品。无符合条件的作品时跳过。手动排期优先于自动选择，全部移除后恢复自动选择。配置在 UTC+14 到达发送时间后锁定，确保全球使用同一份作品和文案；发送仍受定时总开关控制。" type="info" :closable="false" />
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div class="calendar-layout">
       <el-calendar v-model="selected" v-loading="loading">
@@ -25,7 +25,7 @@
           <p v-else class="hint">已进入全球发送时段或任务已固定，不能修改。</p>
         </article>
         <template v-if="!entries.length && !loading && !error">
-          <p class="hint">当天暂无任务快照或手动排期。默认按全局配置自动选择新上架作品，任务创建后显示实际应用。</p>
+          <p class="hint">当天暂无任务快照或手动排期。默认按全局配置从已发布的推荐资源池自动选表，任务创建后显示实际应用。</p>
           <p v-if="settings" class="hint">默认时间：{{ settings.sendTime }}（用户当地时间）<br>定时推送：{{ settings.enabled ? '已开启' : '已关闭' }}</p>
         </template>
         <el-button v-if="canCreate && !loading && !error" type="primary" :disabled="!settings || busy" @click="edit()">添加排期（{{ entries.length }}/3）</el-button>
@@ -34,7 +34,7 @@
     </div>
     <el-dialog v-model="dialog" :title="editingDay + ' 每日精选排期'" width="680px" :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
       <el-form label-width="100px" :disabled="busy">
-        <el-form-item label="指定作品"><AppSearchSelect v-model="appId" width="100%" @selected="rememberProduct" /></el-form-item>
+        <el-form-item label="指定作品"><PushPoolSelect v-if="dialog" v-model="appId" :day="editingDay" channel="ios" @selected="rememberProduct" /></el-form-item>
         <el-form-item v-if="appId" label="作品预览"><el-image class="editor-app-image" :src="appImage(appId)" fit="contain"><template #error><span class="image-placeholder">暂无图片</span></template></el-image></el-form-item>
         <el-form-item label="当地时间"><el-time-select v-model="draft.sendTime" start="00:00" step="00:01" end="23:59" /></el-form-item>
         <el-form-item label="消息模板"><el-select v-model="draft.templateId" @change="applyTemplate"><el-option v-for="t in templates" :key="t.id" :value="t.id" :label="t.name" /><el-option label="自定义文案" value="custom" /></el-select></el-form-item>
@@ -50,7 +50,7 @@ import { computed, ref, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getProduct } from '@/api/products'
 import type { Product } from '@/types/product'
-import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
+import PushPoolSelect from './PushPoolSelect.vue'
 import { getIOSPushCalendar, saveIOSPushPlan, cancelIOSPushPlan, type IOSWatchfacePushSettings, type IOSPushCalendarDay, type IOSPushTemplate, type IOSPushMessage } from '@/api/ios-watchface-push'
 const props = defineProps<{ settings?: IOSWatchfacePushSettings; templates: IOSPushTemplate[]; revision: number }>()
 const emit = defineEmits<{ snapshot: [value: string, name: string] }>()

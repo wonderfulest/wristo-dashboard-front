@@ -1,8 +1,8 @@
 <template>
   <section class="push-calendar">
-    <div class="calendar-heading"><div><h3>每日推送日历</h3><p class="hint">北京时间 · 点击日期查看应用与配置，今天及未来日期可安排一款定时作品。</p></div><el-button :loading="loading" @click="load">刷新日历</el-button></div>
+    <div class="calendar-heading"><div><h3>每日推送日历</h3><p class="hint">北京时间 · 点击日期查看应用与配置，今天及未来日期可从已发布的推荐资源池指定一款作品。</p></div><el-button :loading="loading" @click="load">刷新日历</el-button></div>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <el-alert title="日期排期替代当天默认定时任务；移除排期后当天恢复自动选择。总开关关闭时排期暂停发送，立即任务仍独立展示。" type="info" :closable="false" />
+    <el-alert title="自动推送和手动排期仅使用当天微信推荐资源池中不限机型的公开作品。无符合条件的作品时跳过。日期排期替代当天默认定时任务；移除排期后当天恢复自动选择。总开关关闭时排期暂停发送，立即任务仍独立展示。" type="info" :closable="false" />
     <div class="calendar-layout">
       <el-calendar v-model="selected" v-loading="loading">
         <template #date-cell="{ data }">
@@ -29,7 +29,7 @@
     </div>
     <el-dialog v-model="dialog" :title="editingDay + ' 推送排期'" width="560px" :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
       <el-form label-width="100px" :disabled="busy">
-        <el-form-item label="推送应用"><AppSearchSelect v-model="appId" width="100%" /></el-form-item>
+        <el-form-item label="推送应用"><PushPoolSelect v-if="dialog" v-model="appId" :day="editingDay" channel="wechat" /></el-form-item>
         <el-form-item label="发送时间"><el-time-select v-model="draft.sendTime" start="00:00" step="00:01" end="23:59" /><span class="hint">北京时间</span></el-form-item>
         <el-form-item label="来源文案"><el-input v-model="draft.source" maxlength="20" show-word-limit /></el-form-item>
         <el-form-item label="订阅模板"><span class="template-id">{{ draft.templateId }}</span></el-form-item>
@@ -43,7 +43,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getProduct } from '@/api/products'
 import type { Product } from '@/types/product'
-import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
+import PushPoolSelect from './PushPoolSelect.vue'
 import { getWatchfacePushCalendar, saveWatchfacePushPlan, cancelWatchfacePushPlan, type WatchfacePushCalendarTask, type WatchfacePushSettings } from '@/api/watchface-push'
 const props = defineProps<{ settings?: WatchfacePushSettings; revision: number }>()
 const beijingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

@@ -23,3 +23,7 @@ export const getWatchfacePushCalendar = (month: string): Promise<ApiResponse<Wat
 
 export const saveWatchfacePushPlan = (day: string, config: WatchfacePushSettings): Promise<ApiResponse<void>> => instance.put(`/admin/watchface-push/calendar/${day}`, config)
 export const cancelWatchfacePushPlan = (day: string): Promise<ApiResponse<void>> => instance.delete(`/admin/watchface-push/calendar/${day}`)
+
+export interface PushPoolChoice { appId: number; name: string }
+export const getPushPool = (day: string, channel: 'ios' | 'wechat'): Promise<ApiResponse<PushPoolChoice[]>> =>
+  instance.get('/admin/watchface-push/pool', { params: { day, channel } })

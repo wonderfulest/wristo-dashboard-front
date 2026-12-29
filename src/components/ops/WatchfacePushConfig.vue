@@ -13,7 +13,7 @@
       <el-form-item v-else label="筛选规则"><span>最近 24 小时上架、符合商店公开规则的最新一款表盘。</span></el-form-item>
       <el-form-item><el-button type="primary" :loading="saving" @click="save">保存推送配置</el-button><el-button type="success" :loading="sending" :disabled="!form.enabled" @click="sendNow">创建立即推送任务</el-button></el-form-item>
     </el-form>
-    <p class="hint">每日定时推送默认自动选择；日历中指定作品后优先使用当天排期。上方作品选择仅用于立即任务。每个任务固定作品与文案，定时快照每天创建一次。关闭开关会停止后续发送；任务开始后新增的订阅可参与下一任务。</p>
+    <p class="hint">每日定时推送默认从已发布的推荐资源池轮换选表；日历中指定作品后优先使用当天排期。上方作品选择仅用于立即任务。每个任务固定作品与文案，定时快照每天创建一次。关闭开关会停止后续发送；任务开始后新增的订阅可参与下一任务。</p>
     <WatchfacePushCalendar :settings="savedSettings" :revision="calendarRevision" />
     <h3>最近 30 个任务</h3>
     <el-alert v-if="historyFailed" title="发送记录加载失败，请刷新重试。" type="warning" :closable="false" />

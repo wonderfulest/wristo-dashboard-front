@@ -109,7 +109,7 @@
         </el-table-column>
         <el-table-column label="Tax" width="120" align="right">
           <template #default="{ row }">
-            {{ row.tax == null ? '—' : row.tax > 0 ? formatOrderAmount(row.tax, row.currencyCode) : 'N/A' }}
+            {{ taxAmount(row) }}
           </template>
         </el-table-column>
         <el-table-column label="Wristo Share" width="140" align="right">
@@ -205,13 +205,13 @@
                 {{ selectedRecord.statusDesc }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="Subtotal">{{ formatOrderAmount(selectedRecord.subtotal, selectedRecord.currencyCode) }}</el-descriptions-item>
-            <el-descriptions-item label="Tax">{{ selectedRecord.tax == null ? '—' : selectedRecord.tax > 0 ? formatOrderAmount(selectedRecord.tax, selectedRecord.currencyCode) : 'N/A' }}</el-descriptions-item>
-            <el-descriptions-item label="Fee">{{ formatOrderAmount(selectedRecord.fee, selectedRecord.currencyCode) }}</el-descriptions-item>
-            <el-descriptions-item label="Discount">{{ formatOrderAmount(selectedRecord.discount, selectedRecord.currencyCode) }}</el-descriptions-item>
+            <el-descriptions-item label="Subtotal">{{ orderAmount(selectedRecord, selectedRecord.subtotal) }}</el-descriptions-item>
+            <el-descriptions-item label="Tax">{{ taxAmount(selectedRecord) }}</el-descriptions-item>
+            <el-descriptions-item label="Fee">{{ orderAmount(selectedRecord, selectedRecord.fee) }}</el-descriptions-item>
+            <el-descriptions-item label="Discount">{{ orderAmount(selectedRecord, selectedRecord.discount) }}</el-descriptions-item>
             <el-descriptions-item label="实付金额">{{ paidAmount(selectedRecord) }}</el-descriptions-item>
             <el-descriptions-item label="Earnings (Wristo)">{{ shareAmount(selectedRecord) }}</el-descriptions-item>
-            <el-descriptions-item label="Credit Used">{{ formatOrderAmount(selectedRecord.credit, selectedRecord.currencyCode) }}</el-descriptions-item>
+            <el-descriptions-item label="Credit Used">{{ orderAmount(selectedRecord, selectedRecord.credit) }}</el-descriptions-item>
             <el-descriptions-item label="Currency">{{ selectedRecord.currencyCode }}</el-descriptions-item>
             <el-descriptions-item label="购买国家 / 地区">{{ formatCountry(selectedRecord.countryCode) }}</el-descriptions-item>
             <el-descriptions-item label="Device">{{ formatDevice(selectedRecord) }}</el-descriptions-item>
@@ -301,7 +301,7 @@ import AppSearchSelect from '@/components/common/AppSearchSelect.vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
 import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
-import { adSource, formatOrderAmount, paidAmount, shareAmount } from './orderPayment'
+import { adSource, orderAmount, taxAmount, paidAmount, shareAmount } from './orderPayment'
 import OrderTabs from './OrderTabs.vue'
 import OrderRefundPanel from '@/components/orders/OrderRefundPanel.vue'
 import { getPurchaseRecordPageList } from '@/api/purchase'
