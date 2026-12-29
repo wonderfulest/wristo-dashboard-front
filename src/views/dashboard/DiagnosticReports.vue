@@ -1,7 +1,7 @@
 <template>
   <div class="diagnostics-page">
     <h2>用户错误日志上传</h2>
-    <p>统一收集 iOS App 与微信小程序用户主动上传的错误日志、接口请求、安装与蓝牙诊断信息，保留30天。时间为 UTC。</p>
+    <p>这里汇总 Android App、iOS App 和微信小程序用户主动提交的反馈和诊断信息。报告保留 30 天，时间按 UTC 显示。</p>
     <ListSearchPanel>
         <el-form label-position="top" class="list-search-form" inline @submit.prevent="search">
       <el-form-item label="反馈编号"><el-input v-model="reportNo" placeholder="粘贴 WR- 开头的完整编号" clearable style="width: 380px" /></el-form-item>
