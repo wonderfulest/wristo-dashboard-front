@@ -40,9 +40,14 @@ async function selectProposal(item: WatchSubmission) {
     const target = selected.value || 'studio-imports'
     const result = await selectSubmission(item.id, draft.value.revision, target)
     queue.value = false
-    ElMessage.success('已选入草稿 ' + result.productId + '，请检查版权、访问权限和设备验收状态')
+    ElMessage.success('初审通过，请核对访问权限并完成手机验收')
     await load()
-    selected.value = target
+    const group = draft.value.series.find(s => s.designs.some(d => d.id === result.productId))
+    selected.value = group?.id || target
+    view.value = 'all'
+    query.value = ''
+    kindFilter.value = ''
+    reviewDesign.value = group?.designs.find(d => d.id === result.productId) ?? null
   } catch (e) { ElMessage.error(e instanceof Error ? e.message : String(e)) }
   finally { busy.value = false }
 }
@@ -112,8 +117,9 @@ const checkIssues = ref<CheckIssue[]>([]), checkPassed = ref(false)
 watch(() => JSON.stringify(draft.value), () => { checkPassed.value = false; checkIssues.value = [] }, { flush: 'sync' })
 function includeSeries() {
   if (!current.value || busy.value) return
-  current.value.designs.forEach(d => { d.cms ||= emptyCMS(); d.cms.status = 'published' })
-  ElMessage.success(`「${current.value.name}」${current.value.designs.length} 款已纳入下一次发布，请检查后发布到 App`)
+  const included = current.value.designs.filter(d => !d.studioUid)
+  included.forEach(d => { d.cms ||= emptyCMS(); d.cms.status = 'published' })
+  ElMessage.success(`「${current.value.name}」已纳入 ${included.length} 款。Studio 投稿由作者单独发布。`)
 }
 async function runCheck() {
   checkPassed.value = false
@@ -233,7 +239,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 <template>
   <main class="iwatch-content" v-loading="busy">
     <el-dialog v-model="queue" title="设计审核" width="min(680px,94vw)">
-      <p>新设计将进入「{{ current?.name || 'Studio 选入' }}」，更新保留原系列和访问权限。确认访问权限并完成验收后才可发布。</p>
+      <p>新设计将进入「{{ current?.name || 'Studio 选入' }}」，更新保留原系列和访问权限。初审后核对版权并完成手机验收，再由作者在 Studio 发布上线。</p>
       <el-empty v-if="!submissions.length" description="暂无待处理投稿" />
       <div v-for="item in submissions" :key="item.id">
         <el-image v-if="item.coverUrl" :src="item.coverUrl" fit="contain" style="width:108px;height:108px" :preview-src-list="[item.coverUrl]" preview-teleported />
@@ -263,9 +269,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
               <TableActionColumn><template #default="{ row }"><el-button link type="primary" :disabled="dirty || busy" @click="reviewDesign = row">手机验收</el-button><el-button link type="primary" @click="editDesign(row)">编辑</el-button><el-button link type="danger" @click="removeDesign(row)">从草稿移除</el-button></template></TableActionColumn>
               <el-table-column label="款式" min-width="260"><template #default="{ row }"><div class="design-cell"><DesignPreview :design="row" compact /><div><strong>{{ row.name }}</strong><small>{{ row.id }}</small>
                 <a v-if="row.studioUid && row.studioTemplate" :href="'https://studio.wristo.io/apple-watch/' + encodeURIComponent(row.studioTemplate) + '?id=' + encodeURIComponent(row.studioUid)" target="_blank" rel="noopener noreferrer">Studio V{{ row.studioVersion }} · 产品 V{{ row.productVersion }}</a></div></div></template></el-table-column>
-              <el-table-column label="类型 / 权限" min-width="140"><template #default="{ row }"><div>{{ kindLabels[row.kind] || row.kind }}</div><small>{{ row.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</small></template></el-table-column>
+              <el-table-column label="类型 / 权限" min-width="140"><template #default="{ row }"><div>{{ row.studioTemplate || kindLabels[row.kind] || row.kind }}</div><small>{{ row.cms.accessPolicy === 'pro' ? (row.studioUid ? 'Wristo Premium' : 'Pro 内购') : '免费' }}</small></template></el-table-column>
               <el-table-column label="验收" width="120"><template #default="{ row }"><el-tag :type="row.cms.deviceVerified ? 'success' : 'warning'" effect="light">{{ row.cms.deviceVerified ? '已记录验收' : '待设备验收' }}</el-tag></template></el-table-column>
-              <el-table-column label="下次发布" width="120"><template #default="{ row }"><el-tag :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : row.keepLiveUntilApproved ? '保留线上版' : '草稿 / 移除' }}</el-tag></template></el-table-column>
+              <el-table-column label="发布方式" width="148"><template #default="{ row }">
+                <el-tag v-if="row.studioUid && row.cms.status !== 'published'" type="info">{{ !row.cms.rightsConfirmed && row.cms.deviceVerified ? '待确认版权' : 'Studio 单独发布' }}</el-tag>
+                <el-tag v-else :type="row.cms.status === 'published' ? 'success' : 'info'">{{ row.cms.status === 'published' ? '纳入发布' : row.keepLiveUntilApproved ? '保留线上版' : '草稿 / 移除' }}</el-tag>
+              </template></el-table-column>
 
             </el-table>
             <div class="list-footer"><small>共 {{ rows.length }} 款 · 按目录顺序展示</small><div><small>系列排序</small><el-button text :disabled="selected === draft.series[0]?.id" @click="moveSeries(-1)">上移</el-button><el-button text :disabled="selected === draft.series[draft.series.length - 1]?.id" @click="moveSeries(1)">下移</el-button></div></div>

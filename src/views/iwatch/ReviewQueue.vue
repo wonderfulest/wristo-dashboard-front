@@ -17,8 +17,12 @@ const missingPackages = computed(() => batchDesigns.value.filter(design => !desi
 const table = ref<{ clearSelection: () => void }>()
 watch([query, seriesID], () => { selected.value = []; table.value?.clearSelection() })
 function selectionChanged(value: { design: Design }[]) { selected.value = value }
+function canBatch({ design }: { design: Design }) {
+  return !design.studioUid || !!design.cms?.rightsConfirmed
+}
 function openBatch() {
-  if (!selected.value.length || selected.value.length > 100 || loading.value || reviewing.value || error.value) return
+  if (!selected.value.length || selected.value.length > 100 || !selected.value.every(canBatch)
+    || loading.value || reviewing.value || error.value) return
   batchDesigns.value = selected.value.map(row => row.design)
   batchRevision.value = draft.value.revision
   batchNotes.value = ''; batchError.value = ''; skipFailures.value = false; batchResult.value = null; batchOpen.value = true
@@ -36,7 +40,7 @@ async function approveBatch() {
 }
 const kinds: Record<string, string> = { photo: '照片表盘', nativeTemplate: '原生搭配指南', workSchedule: '工作时段组件' }
 const pending = computed(() => draft.value.series.flatMap(series => series.designs
-  .filter(design => !design.cms?.deviceVerified)
+  .filter(design => !design.cms?.deviceVerified || !canBatch({ design }))
   .map(design => ({ design, seriesID: series.id, seriesName: series.name }))))
 const rows = computed(() => pending.value.filter(row => (!seriesID.value || row.seriesID === seriesID.value)
   && `${row.design.name} ${row.design.id} ${row.seriesName}`.toLowerCase().includes(query.value.trim().toLowerCase())))
@@ -62,7 +66,7 @@ onMounted(load)
       <div class="batch-actions"><el-button type="primary" :disabled="!selected.length || selected.length > 100 || loading || !!reviewing || !!error" @click="openBatch">批量验收通过<span v-if="selected.length">（{{ selected.length }}）</span></el-button><small>勾选设计，表头可全选当前筛选结果；每批最多 100 款。</small></div>
       <el-table ref="table" :data="rows" @selection-change="selectionChanged" row-key="design.id" :empty-text="pending.length ? '没有匹配的设计，请调整筛选条件' : '暂无待验收设计，当前款式均已记录验收'">
         <TableActionColumn><template #default="{ row }"><el-button link type="primary" @click="details = row.design">查看素材</el-button><el-button link type="primary" :disabled="loading || !!error" @click="reviewing = row.design">手机验收</el-button></template></TableActionColumn>
-        <el-table-column type="selection" width="48" />
+        <el-table-column type="selection" :selectable="canBatch" width="48" />
         <el-table-column label="设计" min-width="260"><template #default="{ row }"><div class="design"><DesignPreview :design="row.design" compact /><div><strong>{{ row.design.name }}</strong><small>{{ row.design.id }}</small></div></div></template></el-table-column>
         <el-table-column prop="seriesName" label="系列" min-width="140" />
         <el-table-column label="类型" min-width="140"><template #default="{ row }">{{ kinds[row.design.kind] || row.design.kind }}</template></el-table-column>
@@ -70,7 +74,7 @@ onMounted(load)
         <el-table-column label="状态" width="130"><template #default><el-tag type="warning" effect="plain">待设备验收</el-tag></template></el-table-column>
 
       </el-table>
-      <p class="note">列表来自已保存的草稿。手机验收通过后自动移出此列表，不会自动发布到 App。</p>
+      <p class="note">Studio 设计未确认素材授权时，请单独点击「手机验收」。审核通过后由作者在 Studio 发布。</p>
     </section>
     <el-dialog :model-value="!!details" title="设计素材" width="min(740px, 94vw)" @close="details = null">
       <template v-if="details"><h3>{{ details.name }}</h3><p>{{ details.subtitle }}</p><div class="materials"><div><h4>公开预览</h4><DesignPreview v-if="details.cms?.previewAssetID || details.previewURL || details.package?.previewURL" :design="{ ...details, imageURL: undefined, cms: { ...details.cms, imageAssetID: undefined } }" large /><el-empty v-else description="尚未配置公开预览" :image-size="60" /></div><div><h4>背景图片</h4><DesignPreview v-if="details.cms?.imageAssetID || details.imageURL" :design="{ ...details, previewURL: undefined, package: undefined, cms: { ...details.cms, previewAssetID: undefined } }" :assetID="details.cms?.imageAssetID" large /><el-empty v-else description="尚未配置背景图片" :image-size="60" /></div></div><p>表盘包：{{ details.cms?.packageAssetID || details.package ? '已配置，可通过手机验收查看' : '未配置' }}</p><p v-if="details.story">{{ details.story }}</p></template>

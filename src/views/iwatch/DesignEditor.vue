@@ -67,13 +67,13 @@ function kindChanged() {
 }
 </script>
 <template>
-  <div class="editor-layout"><aside class="preview-panel"><small>APP 展示预览 · 点击放大</small><DesignPreview :design="modelValue" large /><h3>{{ modelValue.name || '未命名款式' }}</h3><p>{{ modelValue.subtitle || '填写简介后在这里预览' }}</p><el-tag :type="modelValue.cms.accessPolicy === 'pro' ? 'warning' : 'success'">{{ modelValue.cms.accessPolicy === 'pro' ? 'Pro 内购' : '免费' }}</el-tag><div class="resource-summary"><strong>资源状态</strong><p>{{ modelValue.cms.imageAssetID || modelValue.imageURL ? '✓ 已选择背景图片' : '○ 未选择背景图片' }}</p><p>{{ modelValue.cms.previewAssetID || modelValue.previewURL || modelValue.package?.previewURL ? '✓ 已选择公开预览' : '○ 未选择公开预览' }}</p><p>{{ modelValue.cms.deviceVerified ? '✓ 已记录设备验收' : '○ 待设备验收' }}</p></div><p class="preview-note">预览仅用于核对展示内容<br>实际安装效果需在手表确认</p></aside><el-form class="editor-form" label-position="top" :disabled="uploading || saving"><el-tabs v-model="activeTab"><el-tab-pane label="基本信息" name="basic" /><el-tab-pane label="素材与文件" name="assets" /><el-tab-pane label="验收与发布" name="verification" /></el-tabs>
+  <div class="editor-layout"><aside class="preview-panel"><small>APP 展示预览 · 点击放大</small><DesignPreview :design="modelValue" large /><h3>{{ modelValue.name || '未命名款式' }}</h3><p>{{ modelValue.subtitle || '填写简介后在这里预览' }}</p><el-tag :type="modelValue.cms.accessPolicy === 'pro' ? 'warning' : 'success'">{{ modelValue.cms.accessPolicy === 'pro' ? (modelValue.studioUid ? 'Wristo Premium' : 'Pro 内购') : '免费' }}</el-tag><div class="resource-summary"><strong>资源状态</strong><p>{{ modelValue.cms.imageAssetID || modelValue.imageURL ? '✓ 已选择背景图片' : '○ 未选择背景图片' }}</p><p>{{ modelValue.cms.previewAssetID || modelValue.previewURL || modelValue.package?.previewURL ? '✓ 已选择公开预览' : '○ 未选择公开预览' }}</p><p>{{ modelValue.cms.deviceVerified ? '✓ 已记录设备验收' : '○ 待设备验收' }}</p></div><p class="preview-note">预览仅用于核对展示内容<br>实际安装效果需在手表确认</p></aside><el-form class="editor-form" label-position="top" :disabled="uploading || saving"><el-tabs v-model="activeTab"><el-tab-pane label="基本信息" name="basic" /><el-tab-pane label="素材与文件" name="assets" /><el-tab-pane label="验收与发布" name="verification" /></el-tabs>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div v-show="activeTab === 'basic'">
     <div class="two-columns">
       <el-form-item label="名称"><el-input v-model="modelValue.name" /></el-form-item>
-      <el-form-item label="内容类型"><el-select v-model="modelValue.kind" @change="kindChanged"><el-option label="照片表盘" value="photo" /><el-option label="原生搭配指南" value="nativeTemplate" /><el-option label="工作时段组件" value="workSchedule" /></el-select></el-form-item>
-      <el-form-item label="访问权限"><el-select v-model="modelValue.cms.accessPolicy"><el-option label="免费" value="free" /><el-option label="Pro 内购" value="pro" /></el-select></el-form-item>
+      <el-form-item label="内容类型"><el-select v-model="modelValue.kind" :disabled="!!modelValue.studioUid" @change="kindChanged"><el-option label="照片表盘" value="photo" /><el-option label="原生搭配指南" value="nativeTemplate" /><el-option label="工作时段组件" value="workSchedule" /></el-select></el-form-item>
+      <el-form-item label="访问权限"><el-select v-model="modelValue.cms.accessPolicy"><el-option label="免费" value="free" /><el-option :label="modelValue.studioUid ? 'Wristo Premium' : 'Pro 内购'" value="pro" /></el-select></el-form-item>
     </div>
     <el-form-item label="简介"><el-input v-model="modelValue.subtitle" /></el-form-item>
     <el-form-item label="内容介绍"><el-input v-model="modelValue.story" type="textarea" :rows="3" /></el-form-item>
@@ -84,18 +84,18 @@ function kindChanged() {
     <el-collapse><el-collapse-item title="更多信息 · 稳定 ID" name="id"><el-form-item label="表盘 ID（自动分配）"><el-input v-model="modelValue.id" disabled /></el-form-item></el-collapse-item></el-collapse>
     </div><div v-show="activeTab === 'assets'">
     <h3>素材与文件</h3>
-    <p>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>
-    <el-form-item label="背景图片">
+    <p v-if="modelValue.studioUid">表盘文件与预览随 Studio 版本锁定。需要更换时，请作者重新保存并提审。</p><p v-else>替换表盘包后须重新验收。文件校验通过不代表可以安装。Pro 照片需另传公开预览，不能与付费原图使用相同文件。</p>
+    <el-form-item v-if="!modelValue.studioUid" label="背景图片">
       <p>统一尺寸 1200×1500 px（4:5），PNG / JPG，最大 20 MB；尺寸不符时先裁剪。</p>
       <AssetPicker :model-value="modelValue.cms.imageAssetID" @update:model-value="selectImage($event, 'imageAssetID')" :options="imageAssets" label="背景图片" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'imageAssetID'" @upload="prepareImage($event, 'imageAssetID')">
         <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
         <template #option-preview="{ option }"><DesignPreview :design="modelValue" :assetID="option.id" compact passive /></template>
       </AssetPicker>
     </el-form-item>
-    <el-form-item label="表盘文件（可选）">
+    <el-form-item v-if="!modelValue.studioUid" label="表盘文件（可选）">
       <AssetPicker v-model="modelValue.cms.packageAssetID" :options="packageAssets" kind="file" label="表盘文件" accept=".watchface" :disabled="uploading" :uploading="uploadingField === 'packageAssetID'" @change="packageChanged" @upload="upload($event, 'packageAssetID')" />
     </el-form-item>
-    <el-form-item label="公开预览图（Pro 照片或表盘包必填）">
+    <el-form-item v-if="!modelValue.studioUid" label="公开预览图（Pro 照片或表盘包必填）">
       <p>统一尺寸 1200×1500 px（4:5），PNG / JPG，最大 20 MB；尺寸不符时先裁剪。</p>
       <AssetPicker :model-value="modelValue.cms.previewAssetID" @update:model-value="selectImage($event, 'previewAssetID')" :options="imageAssets" label="公开预览图" accept="image/png,image/jpeg" hint="支持 PNG、JPG，可将图片拖到此处" :disabled="uploading" :uploading="uploadingField === 'previewAssetID'" @upload="prepareImage($event, 'previewAssetID')">
         <template #preview="{ id }"><DesignPreview :design="modelValue" :assetID="id" compact /></template>
@@ -114,8 +114,8 @@ function kindChanged() {
     <el-checkbox v-model="modelValue.cms.rightsConfirmed">已确认素材可商用及分发</el-checkbox>
     <el-tag :type="modelValue.cms.deviceVerified ? 'success' : 'warning'">{{ modelValue.cms.deviceVerified ? '已记录设备验收' : '待设备验收' }}</el-tag><p>请保存草稿后，从列表「手机验收」生成链接，完成真机检查并记录验收通过。修改内容后需重新验收。</p>
     <el-form-item label="验收说明（设备型号、系统版本、测试日期与结果）"><el-input v-model="modelValue.cms.verificationNotes" readonly type="textarea" :rows="3" /></el-form-item>
-    <el-form-item label="下一次发布的状态"><el-select v-model="modelValue.cms.status"><el-option label="草稿 / 从下次目录移除" value="draft" /><el-option label="纳入下一次发布" value="published" /></el-select></el-form-item>
-    <p>纳入下一次发布不代表已经上线；发布整份目录后才会更新 App。</p></div>
+    <el-form-item v-if="!modelValue.studioUid || modelValue.cms.status === 'published'" label="下一次发布的状态"><el-select v-model="modelValue.cms.status"><el-option label="草稿 / 从下次目录移除" value="draft" /><el-option label="纳入下一次发布" value="published" /></el-select></el-form-item>
+    <p v-if="modelValue.studioUid">审核通过后，由作者在 Studio 发布到 iOS 的 Apple Watch 目录。</p><p v-else>发布整份目录后才会更新 App。</p></div>
   </el-form></div>
   <ImageCropDialog v-if="crop" :image="crop.image" :filename="crop.filename" @cancel="cancelCrop" @confirm="cropped" />
 </template>

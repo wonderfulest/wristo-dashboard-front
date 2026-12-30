@@ -147,7 +147,8 @@ export const createSharedReview = (revision: number, designID: string) =>
   data<ReviewTicket>(client.post(root + '/reviews', { revision, designID, shared: true }))
 export const createReview = (revision: number, designID: string, reviewerId: number) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID, reviewerId }))
 export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
-export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))
+export const approveReview = (id: string, revision: number, notes: string, rightsConfirmed = false) =>
+  data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes, rightsConfirmed }))
 
 export interface BatchReviewResult extends Draft { approvedDesignIDs: string[]; failed: { designID: string; name: string; message: string }[] }
 export const approveReviews = (revision: number, designIDs: string[], notes: string, skipFailures = false) => data<BatchReviewResult>(client.post(`${root}/reviews/batch-approve`, { revision, designIDs, notes, skipFailures }))

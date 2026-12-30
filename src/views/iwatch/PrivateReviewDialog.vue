@@ -8,6 +8,7 @@ const emit = defineEmits<{ close: []; approved: [draft: Draft] }>()
 const ticket = ref<ReviewTicket>(), qr = ref(''), link = ref(''), notes = ref(''), busy = ref(false), error = ref(''), revoked = ref(false), approved = ref(false)
 const reviewer = ref('')
 const shared = ref(true)
+const consent = ref(false)
 const history = ref<ReviewTask[]>([])
 const outcomes: Record<string,string> = { passed: '通过', install_failed: '安装失败', display_failed: '显示异常', widget_failed: '组件异常', other: '其他问题' }
 async function refresh() {
@@ -38,9 +39,14 @@ async function revoke() {
   catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 async function approve() {
-  if (!ticket.value || !notes.value.trim()) return
+  if (!ticket.value || !notes.value.trim() || busy.value || (props.design.studioUid && !consent.value)) return
   busy.value = true; error.value = ''
-  try { const draft = await approveReview(ticket.value.id, props.revision, notes.value.trim()); approved.value = true; emit('approved', draft); ElMessage.success('已记录验收通过，尚未上架') }
+  try {
+    const draft = await approveReview(ticket.value.id, props.revision, notes.value.trim(), consent.value)
+    approved.value = true
+    emit('approved', draft)
+    ElMessage.success(props.design.studioUid ? '审核已通过，作者可在 Studio 发布该版本' : '已记录验收通过，尚未上架')
+  }
   catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 async function copy() { try { await navigator.clipboard.writeText(link.value); ElMessage.success('私密链接已复制') } catch { ElMessage.warning('请手动复制下方链接') } }
@@ -65,12 +71,13 @@ onMounted(refresh)
   <el-dialog :model-value="true" title="手机验收" width="min(620px, 94vw)" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" @close="emit('close')">
     <div v-loading="busy">
       <h3>{{ design.name }}</h3>
+      <p v-if="design.studioUid">Studio v{{ design.studioVersion }} · {{ design.cms.accessPolicy === 'pro' ? 'Wristo Premium' : '免费' }}。本次只审核此版本，审核通过后由作者在 Studio 发布。</p>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <el-radio-group v-model="shared" :disabled="busy">
         <el-radio-button :value="true">扫码验收</el-radio-button>
         <el-radio-button :value="false">指定用户</el-radio-button>
       </el-radio-group>
-      <p v-if="shared">任何已登录的用户均可在 Wristo Faces → Wristo 账号 → 扫码验收中打开。有效期 7 天，重新生成后原共享码失效。请仅分享给验收人员。</p>
+      <p v-if="shared">登录 Wristo 后，在 Apple Watch → Watch Studio → Wristo 账号 → 扫码验收中打开。有效期 7 天，重新生成后原共享码失效。请仅分享给验收人员。</p>
       <template v-else>
         <p>仅指定账号可扫码或在账号页打开任务。有效期 7 天，重新分配只替换该用户的同款任务。</p>
         <el-input v-model.trim="reviewer" placeholder="Wristo 用户 ID" aria-label="受邀用户 ID" />
@@ -93,8 +100,15 @@ onMounted(refresh)
       <el-dialog append-to-body title="真机截图" width="min(500px,90vw)" :model-value="!!screenshot" @close="clearScreenshot">
         <img v-if="screenshot" :src="screenshot" alt="验收截图" style="max-width:100%;max-height:65vh" />
       </el-dialog>
-      <el-alert v-if="approved" title="已记录验收通过。关闭后可将款式纳入发布，再检查并发布到 App。" type="success" :closable="false" />
-      <template v-else-if="ticket && !revoked"><p>在手表核对布局、图片、组件和常亮效果后，填写设备型号、系统版本、日期与实际结果。</p><el-input v-model="notes" type="textarea" :rows="3" maxlength="2000" placeholder="例如：iPhone / Apple Watch 型号、iOS / watchOS 版本、验收日期、结果" /><p><el-button type="primary" :disabled="busy || !ticket || revoked || !notes.trim()" @click="approve">记录验收通过（不上架）</el-button></p></template>
+      <el-alert v-if="approved" :title="design.studioUid ? '审核通过。作者可在 Studio 的「我的设计」中发布此版本。' : '已记录验收通过。关闭后可将款式纳入发布。'" type="success" :closable="false" />
+      <template v-else-if="ticket && !revoked">
+        <p>在手表核对布局、图片、组件和常亮效果后，填写设备型号、系统版本、日期与实际结果。</p>
+        <el-input v-model="notes" type="textarea" :rows="3" maxlength="2000" placeholder="例如：iPhone / Apple Watch 型号、iOS / watchOS 版本、验收日期、结果" />
+        <el-checkbox v-if="design.studioUid" v-model="consent" :disabled="busy">已完成配对真机验收，确认素材可商用及分发</el-checkbox>
+        <p><el-button type="primary" :disabled="busy || !notes.trim() || (!!design.studioUid && !consent)" @click="approve">
+          {{ design.studioUid ? '审核通过，交由 Studio 发布' : '记录验收通过（不上架）' }}
+        </el-button></p>
+      </template>
     </div>
   </el-dialog>
 </template>

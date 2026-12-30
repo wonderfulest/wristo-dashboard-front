@@ -112,6 +112,16 @@ test('expired direct URLs refresh once through authenticated link endpoint', asy
 })
 
 
+test('Studio handoff carries explicit rights consent and never publishes the full catalog', async () => {
+  const { api, requests } = loadClient({ DEV: true }, 'admin-token')
+  await api.approveReview('ticket', 4, 'Physical test report', true)
+  await api.approveReview('other', 5, 'Device only')
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].path, '/api/admin/iwatch/v1/reviews/ticket/approve')
+  assert.equal(requests[0].body.rightsConfirmed, true)
+  assert.ok(!requests[1].body.rightsConfirmed)
+})
+
 test('private review management uses admin auth and binds approval to the current revision', async () => {
   const { api, requests } = loadClient({ DEV: true }, 'admin-token')
   await api.createReview(12, 'draft-design', 81)

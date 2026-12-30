@@ -30,6 +30,17 @@ test('refresh cannot replace draft underneath an active review',async()=>{
  const q=queue();q.reviewing.value={id:'active'};await q.load();assert.equal(q.draft.value.revision,0)
 })
 
+test('Studio designs missing rights stay visible for individual review and cannot be batch approved',async()=>{
+ const q=queue();await q.load()
+ const design=q.rows.value[0].design
+ design.studioUid='studio-id'
+ q.selected.value=q.rows.value;q.openBatch()
+ assert.equal(q.batchOpen.value,false)
+ design.cms.deviceVerified=true
+ assert.equal(q.pending.value.length,2)
+ design.cms.rightsConfirmed=true
+ assert.equal(q.pending.value.length,1)
+})
 test('batch captures selection, requires notes and removes all approved rows',async()=>{
  const q=queue();await q.load();q.selected.value=q.rows.value;q.openBatch()
  assert.equal(q.batchDesigns.value.length,2);await q.approveBatch();assert.equal(q.draft.value.revision,7)

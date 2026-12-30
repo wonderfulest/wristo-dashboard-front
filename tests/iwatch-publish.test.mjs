@@ -77,9 +77,11 @@ test('series selection changes statuses but preserves attestations and other ser
   const { p } = page()
   p.draft.value.series.push({ id: 'other', designs: [{ id: 'other-face', cms: { status: 'draft' } }] })
   p.selected.value = 'series'
+  p.draft.value.series[0].designs.push({ id: 'studio', studioUid: 'design', cms: { status: 'draft', deviceVerified: true } })
   const cms = p.draft.value.series[0].designs[0].cms
   Object.assign(cms, { status: 'draft', rightsConfirmed: false, deviceVerified: false })
   p.includeSeries()
+  assert.equal(p.draft.value.series[0].designs[1].cms.status, 'draft')
   assert.equal(cms.status, 'published'); assert.equal(cms.rightsConfirmed, false); assert.equal(cms.deviceVerified, false)
   assert.equal(p.draft.value.series[1].designs[0].cms.status, 'draft')
 })
