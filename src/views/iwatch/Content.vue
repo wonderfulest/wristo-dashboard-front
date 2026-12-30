@@ -9,13 +9,28 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DesignEditor from './DesignEditor.vue'
 import DesignPreview from './DesignPreview.vue'
 import { checkDraft, type CheckIssue, emptyCMS, getDraft, saveDraft, listAssets, listPublications, publishDraft, restorePublication, iwatchBaseURL, type Draft, type Asset, type Publication, type Series, type Design } from '@/api/iwatch'
-import { pendingSubmissions, selectSubmission, type WatchSubmission } from '@/api/iwatch'
+import { pendingSubmissions, rejectSubmission, selectSubmission, type WatchSubmission } from '@/api/iwatch'
 const submissions = ref<WatchSubmission[]>([])
 const queue = ref(false)
 async function openQueue() {
   busy.value = true
   try { submissions.value = await pendingSubmissions(); queue.value = true }
   catch (e) { ElMessage.error(e instanceof Error ? e.message : String(e)) }
+  finally { busy.value = false }
+}
+async function rejectProposal(item: WatchSubmission) {
+  if (busy.value) return
+  const input = await ElMessageBox.prompt('请说明需要修改的内容，设计师将看到这段说明。', '驳回「' + item.name + '」', {
+    inputType: 'textarea', inputValidator: value => !!value?.trim() && value.length <= 500 || '请填写 1–500 字原因',
+    confirmButtonText: '确认驳回'
+  }).catch(() => null)
+  if (!input) return
+  busy.value = true
+  try {
+    await rejectSubmission(item.id, input.value.trim())
+    submissions.value = submissions.value.filter(row => row.id !== item.id)
+    ElMessage.success('已驳回，设计师可修改后重新提交')
+  } catch (e) { ElMessage.error(e instanceof Error ? e.message : String(e)) }
   finally { busy.value = false }
 }
 async function selectProposal(item: WatchSubmission) {
@@ -217,16 +232,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 <template>
   <main class="iwatch-content" v-loading="busy">
-    <el-dialog v-model="queue" title="创作者投稿" width="min(680px,94vw)">
-      <p>选入「{{ current?.name || 'Studio 选入' }}」后生成免费草稿。确认访问权限并完成验收后才可发布。</p>
+    <el-dialog v-model="queue" title="设计审核" width="min(680px,94vw)">
+      <p>新设计将进入「{{ current?.name || 'Studio 选入' }}」，更新保留原系列和访问权限。确认访问权限并完成验收后才可发布。</p>
       <el-empty v-if="!submissions.length" description="暂无待处理投稿" />
       <div v-for="item in submissions" :key="item.id">
+        <el-image v-if="item.coverUrl" :src="item.coverUrl" fit="contain" style="width:108px;height:108px" :preview-src-list="[item.coverUrl]" preview-teleported />
         <h4>{{ item.name }} · v{{ item.version }}</h4>
         <p>{{ item.displayName }}（用户 {{ item.userId }}） · {{ new Date(item.submittedAt).toLocaleString() }}</p>
-        <el-button :disabled="busy || dirty" @click="selectProposal(item)">选入当前系列</el-button>
+        <el-button :disabled="busy || dirty" @click="selectProposal(item)">通过初审并送验</el-button>
+        <el-button type="danger" plain :disabled="busy" @click="rejectProposal(item)">驳回</el-button>
       </div>
     </el-dialog>
-    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="!ready || dirty || busy || !!editor || !!seriesEditor" @click="openQueue">创作者投稿</el-button><el-button :disabled="!ready || busy || !!editor || !!seriesEditor" @click="showImport = true">导入表盘</el-button><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
+    <header><div><h1>Apple Watch 内容</h1><p>管理系列、完善款式，准备下一次 App 内容发布。</p></div><div class="header-actions"><el-button :disabled="!ready || dirty || busy || !!editor || !!seriesEditor" @click="openQueue">设计审核</el-button><el-button :disabled="!ready || busy || !!editor || !!seriesEditor" @click="showImport = true">导入表盘</el-button><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button :disabled="!ready" @click="showHistory = true">发布记录</el-button><el-button :disabled="!dirty || busy" @click="save">保存草稿</el-button><el-button type="primary" :disabled="!ready || busy" @click="openRelease">检查并发布 →</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="notice" />
     <el-alert v-if="dirty" title="有未保存的修改。请先保存再生成手机验收链接；保存不会更新 App。" type="warning" :closable="false" class="notice" />
     <template v-if="ready">

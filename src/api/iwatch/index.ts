@@ -171,6 +171,7 @@ export const getWatchProducts = (name: string, page: number) =>
   data<WatchProductRow[]>(client.get('/api/admin/apple-watch/products', { params: { name, page } }))
 
 export interface WatchSubmission {
+  coverUrl?: string
   id: string
   userId: number
   name: string
@@ -179,6 +180,8 @@ export interface WatchSubmission {
   submittedAt: string
 }
 export const pendingSubmissions = () => data<WatchSubmission[]>(client.get(root + '/submissions'))
+export const rejectSubmission = (id: string, reason: string) =>
+  data<boolean>(client.post(root + '/submissions/' + encodeURIComponent(id) + '/reject', { reason }))
 export const selectSubmission = (id: string, revision: number, seriesId: string) =>
   data<{ productId: string }>(client.post(root + '/submissions/' + encodeURIComponent(id) + '/select', { revision, seriesId }))
 
