@@ -1,3 +1,5 @@
+export const appleCatalogEnabled = import.meta.env?.VITE_WRISTO_APPLE_CATALOG === 'true'
+
 export interface SubMenuItem {
   key: string
   title: string
@@ -941,8 +943,12 @@ export const topMenus: TopMenuGroup[] = [
     key: 'iwatch',
     title: 'Apple Watch',
     icon: 'Watch',
-    basePaths: ['/iwatch'],
-    children: [
+    basePaths: appleCatalogEnabled ? ['/apple-watch', '/iwatch'] : ['/iwatch'],
+    children: appleCatalogEnabled ? [
+      { key: 'apple-catalog', title: '商品与审核', icon: 'Watch', path: '/apple-watch/catalog' },
+      { key: 'apple-home', title: '首页运营', icon: 'Picture', path: '/apple-watch/home' },
+      { key: 'apple-insights', title: '数据与反馈', icon: 'DataAnalysis', path: '/apple-watch/insights' },
+    ] : [
       {
         key: 'iwatch-overview',
         title: '数据概览',

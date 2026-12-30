@@ -1,10 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { redirectToSsoLogin } from '@/utils/ssoRedirect'
+import { appleCatalogEnabled } from '@/config/menu'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    ...(appleCatalogEnabled ? [{
+      path: '/apple-watch/:section(catalog|home|insights)', name: 'AppleWatchOperations',
+      component: () => import('@/views/apple-watch/Operations.vue'), meta: { requiresAuth: true },
+    }] : []),
     { path: '/dashboard/tasks', name: 'TaskCenter', component: () => import('@/views/dashboard/TaskCenter.vue'), meta: { requiresAuth: true } },
     { path: '/iwatch/overview', name: 'IwatchOverview', component: () => import('@/views/iwatch/Overview.vue'), meta: { requiresAuth: true } },
     { path: "/iwatch/reviews", name: "IwatchReviews", component: () => import("@/views/iwatch/ReviewQueue.vue"), meta: { requiresAuth: true } },

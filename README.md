@@ -1,5 +1,7 @@
 # wristo-dashboard
 
+统一版 Wristo 的 [Apple Watch 商品、首页与统计](docs/apple-watch.md) 使用独立入口。默认构建不开放新入口。
+
 ## 路由
 
 wristo-dashboard/

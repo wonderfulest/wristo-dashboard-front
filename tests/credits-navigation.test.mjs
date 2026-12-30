@@ -57,9 +57,10 @@ const routeSource = fs
   .replace(/^import .*$/gm, '')
   .replace('export default router', '')
 const routeCode = transpile(routeSource)
-const routes = new Function('createRouter', 'createWebHistory', `${routeCode}; return router.routes;`)(
+const routes = new Function('createRouter', 'createWebHistory', 'appleCatalogEnabled', `${routeCode}; return router.routes;`)(
   (options) => ({ ...options, beforeEach() {} }),
   () => ({}),
+  menu.appleCatalogEnabled,
 )
 test('历史奖励入口保留查询参数并进入对应规则页签', () => {
   for (const [path, tab] of [

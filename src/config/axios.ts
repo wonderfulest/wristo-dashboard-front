@@ -43,6 +43,9 @@ instance.interceptors.response.use(
   (response) => {
     if (outdated(response.config)) throw new axios.CanceledError('Session changed')
     if (response.config.responseType === 'blob' && response.data instanceof Blob
+      && response.data.type === 'application/vnd.apple.watchface'
+      && /^\/admin\/v3\/apple-watch\/offers\/\d+\/versions\/\d+\/package$/.test(response.config.url || '')) return response.data
+    if (response.config.responseType === 'blob' && response.data instanceof Blob
       && /^(image|video)\//.test(response.data.type)) return response.data
     const res: ApiResponse<any> = response.data
     if (res.code === BizErrorCode.SUCCESS) {
