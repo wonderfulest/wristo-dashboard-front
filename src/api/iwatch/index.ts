@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { expireSession, outdated } from '@/config/axios'
 import { useUserStore } from '@/store/user'
 
 export interface Asset { id: string; filename: string; sha256: string; bytes: number; url: string; mimeType: string }
@@ -35,6 +36,17 @@ client.interceptors.request.use(config => {
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
+client.interceptors.response.use(
+  response => {
+    if (outdated(response.config)) throw new axios.CanceledError('Session changed')
+    if ([401, 3012].includes(response.data?.code)) expireSession()
+    return response
+  },
+  error => {
+    if (error.response?.status === 401 && !outdated(error.config)) expireSession()
+    return Promise.reject(error)
+  }
+)
 async function data<T>(operation: Promise<{ data: { code: number; data: T; message?: string; msg?: string } }>): Promise<T> {
   try {
     const { data: result } = await operation
@@ -127,9 +139,12 @@ export interface ReviewTicket { id: string; token: string; contentSHA256: string
 export interface ReviewTask extends Omit<ReviewTicket, 'token'> {
   reviewerId: number
   active: boolean
-  reports: { id: string; hasScreenshot: boolean; device: string; watchOS: string; outcome: string; notes: string; submittedAt: string }[]
+  reports: { id: string; reviewerId: number; hasScreenshot: boolean; device: string; watchOS: string; outcome: string; notes: string; submittedAt: string }[]
 }
 export const reviewHistory = (designID: string) => data<ReviewTask[]>(client.get(root + '/reviews', { params: { designID } }))
+export const reviewQrLink = (token: string) => `wristo-review://open#token=${encodeURIComponent(token)}`
+export const createSharedReview = (revision: number, designID: string) =>
+  data<ReviewTicket>(client.post(root + '/reviews', { revision, designID, shared: true }))
 export const createReview = (revision: number, designID: string, reviewerId: number) => data<ReviewTicket>(client.post(root + '/reviews', { revision, designID, reviewerId }))
 export const revokeReview = (id: string) => data<boolean>(client.post(`${root}/reviews/${id}/revoke`))
 export const approveReview = (id: string, revision: number, notes: string) => data<Draft>(client.post(`${root}/reviews/${id}/approve`, { revision, notes }))

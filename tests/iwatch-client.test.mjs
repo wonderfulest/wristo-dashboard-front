@@ -16,7 +16,7 @@ function loadClient(env, token = '', binary, fixtures = {}) {
         return { data: requestOptions.responseType === 'blob' && binary ? await binary(path) : { code: 0, data: fixtures.api ? fixtures.api(path) : [] } }
       }
       return {
-        interceptors: { request: { use(fn) { intercept = fn } } },
+        interceptors: { response: { use(ok, fail) { Object.assign(fixtures, { ok, fail }) } }, request: { use(fn) { intercept = fn } } },
         get: (path, options) => request('GET', path, undefined, options),
         put: (path, body) => request('PUT', path, body),
         post: (path, body) => request('POST', path, body),
@@ -29,7 +29,7 @@ function loadClient(env, token = '', binary, fixtures = {}) {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } })
   const exports = {}
   vm.runInNewContext(outputText, { exports, fetch: fixtures.fetch, localStorage: { getItem: () => null }, FormData,
-    require: name => name === 'axios' ? axios : { useUserStore: () => store } })
+    require: name => name === 'axios' ? axios : name === '@/config/axios' ? fixtures : { useUserStore: () => store } })
   return { api: exports, requests, store }
 }
 
@@ -161,4 +161,23 @@ test('review history, screenshots and creator selection stay behind admin authen
     assert.ok(req.path.startsWith('/api/admin/iwatch/v1/'))
     assert.equal(req.headers.Authorization, 'Bearer admin-token')
   }
+})
+
+test('Apple Watch renews expired sessions without treating permission errors or old requests as logout', async () => {
+  let redirects = 0
+  const hooks = { outdated: config => config.stale, expireSession: () => redirects++ }
+  loadClient({ DEV: true }, 'current', null, hooks)
+  hooks.ok({ config: {}, data: { code: 3012 } })
+  hooks.ok({ config: {}, data: { code: 401 } })
+  for (const [status, stale] of [[401,false],[401,true],[403,false]]) {
+    await assert.rejects(hooks.fail(Object.assign(new Error(), { config: { stale }, response: { status } })))
+  }
+  assert.equal(redirects, 3)
+})
+
+test('shared review explicitly requests QR access without assigning an account', async () => {
+  const { api, requests } = loadClient({ DEV: true }, 'admin-token')
+  await api.createSharedReview(4, '100000')
+  assert.deepEqual({...requests[0].body}, {revision:4,designID:'100000',shared:true})
+  assert.equal(api.reviewQrLink('a'.repeat(43)), 'wristo-review://open#token=' + 'a'.repeat(43))
 })

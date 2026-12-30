@@ -14,7 +14,7 @@ const instance = axios.create({
   }
 })
 
-function expireSession() {
+export function expireSession() {
   if (window.location.pathname.startsWith('/auth/')) return
   useUserStore().$reset()
   ElMessage.error('登录已过期，请重新登录')
@@ -32,7 +32,7 @@ instance.interceptors.request.use(config => {
 })
 
 // Ignore responses from an earlier login, including business errors returned with HTTP 200.
-function outdated(config?: { url?: string; headers?: { Authorization?: unknown } }) {
+export function outdated(config?: { url?: string; headers?: { Authorization?: unknown } }) {
   if (!config || config.url === '/public/sso/token') return false
   const token = useUserStore().token
   return config.headers?.Authorization !== (token ? `Bearer ${token}` : undefined)
@@ -55,7 +55,7 @@ instance.interceptors.response.use(
       if (res.code === 409 && response.config.url === '/admin/users/change/email' && res.data?.id) {
         return Promise.reject(res)
       }
-      if (res.code === 401) expireSession()
+      if (res.code === 401 || res.code === 3012) expireSession()
       else ElMessage.error(response.data.msg || 'http error')
       return Promise.reject(response.data)
     }
