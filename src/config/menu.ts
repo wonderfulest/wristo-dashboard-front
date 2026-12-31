@@ -784,7 +784,7 @@ export const topMenus: TopMenuGroup[] = [
       },
       {
         key: 'companion-apps',
-        title: 'Wristo 配套应用地址',
+        title: 'App 引流统计与下载地址',
         icon: 'Link',
         path: '/marketing/companion-apps',
       },
