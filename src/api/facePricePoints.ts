@@ -6,6 +6,7 @@ export interface PricePoint {
   amountFen: number
   productId: string
   enabled: boolean
+  webEnabled: boolean
 }
 export interface PriceRow { point: PricePoint; published: boolean }
 const url = '/admin/single-face-purchase-config/price-points'
