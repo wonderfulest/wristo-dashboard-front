@@ -12,13 +12,17 @@
       </el-form>
       <el-button :disabled="loading || saving" @click="load">刷新</el-button>
     </el-card>
+    <FacePricePoints v-if="route.name === 'MiniappSingleFacePurchase'" />
   </section>
 </template>
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
+import FacePricePoints from './FacePricePoints.vue'
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import instance from '@/config/axios'
 import type { ApiResponse } from '@/types/api'
+const route = useRoute()
 interface Settings { enabled: boolean; paymentEnabled: boolean }
 const settings = ref<Settings>(), loading = ref(false), saving = ref(false), error = ref('')
 async function load() {

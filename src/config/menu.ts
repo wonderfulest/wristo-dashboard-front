@@ -719,7 +719,7 @@ export const topMenus: TopMenuGroup[] = [
           },
           {
             key: 'miniapp-single-face-purchase',
-            title: '小程序单表盘购买',
+            title: '小程序单表盘购买与价格点',
             icon: 'ShoppingCart',
             path: '/marketing/miniapp/single-face-purchase',
           },
