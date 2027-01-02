@@ -286,3 +286,12 @@ export const deleteProductTag = (appId: number, tagId: number): Promise<ApiRespo
 export interface CategoryBatchResult { matchedCount: number; updatedCount: number; failures: Array<{ appId: number; reason: string }> }
 export type CategoryBatchRequest = { operation: 'ADD' | 'REMOVE' | 'REPLACE'; categoryIds: number[] } & ({ appIds: number[]; filter?: never } | { appIds?: never; filter: ProductPageQuery })
 export const batchUpdateProductCategories = (data: CategoryBatchRequest): Promise<ApiResponse<CategoryBatchResult>> => instance.post('/admin/products/categories/batch', data, { timeout: 300000 })
+
+export interface PrgProgress {
+  version: string | null
+  ready: number
+  total: number
+}
+
+export const getPrgProgress = (appId: number): Promise<ApiResponse<PrgProgress>> =>
+  instance.get(`/admin/products/${appId}/prg-progress`)

@@ -220,6 +220,7 @@
           <el-table-column label="商品信息" min-width="320">
             <template #default="{ row }">
               <AppProductInfo :product="row" :thumb-size="56" />
+              <PrgProgress :key="row.appId" :app-id="row.appId" />
             </template>
           </el-table-column>
 
@@ -306,6 +307,7 @@
                 :store-url="row.garminStoreUrl"
                 :thumb-size="52"
               />
+              <PrgProgress :key="row.appId" :app-id="row.appId" />
               <div class="mobile-field-grid product-mobile-fields">
                 <div class="mobile-field">
                   <div class="mobile-field-label">ID</div>
@@ -861,6 +863,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules, UploadFiles, UploadRawFile, UploadUserFile } from 'element-plus'
 import { Edit, Plus, Search, Refresh, TrendCharts, ArrowDown } from '@element-plus/icons-vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
+import PrgProgress from './PrgProgress.vue'
 import MobileRecordList from '@/components/common/MobileRecordList.vue'
 import ResponsiveTableShell from '@/components/common/ResponsiveTableShell.vue'
 import { formatDate } from '@/utils/date'

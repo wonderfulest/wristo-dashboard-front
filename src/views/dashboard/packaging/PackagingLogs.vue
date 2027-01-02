@@ -87,6 +87,7 @@
       <el-table-column label="产品信息" min-width="320">
         <template #default="{ row }">
           <AppProductInfo :product="row.product" :thumb-size="56" />
+          <PrgProgress v-if="row.product?.appId && !row.deviceId" :key="row.product.appId" :app-id="row.product.appId" />
         </template>
       </el-table-column>
       <el-table-column label="设计师" width="140">
@@ -295,6 +296,7 @@ import { formatProcessingDuration } from '@/utils/duration'
 import StatusTag from '@/components/StatusTag.vue'
 import { rejectDesignWithComment } from '@/api/design-review'
 import UserSelect from '@/components/users/UserSelect.vue'
+import PrgProgress from '@/views/products/PrgProgress.vue'
 import AppProductInfo from '@/components/common/AppProductInfo.vue'
 
 // 响应式数据
